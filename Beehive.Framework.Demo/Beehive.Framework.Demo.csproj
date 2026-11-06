@@ -11,6 +11,7 @@
     <ItemGroup>
       <ProjectReference Include="..\Beehive.Framework.Direct3D12\Beehive.Framework.Direct3D12.csproj" />
       <ProjectReference Include="..\Beehive.Framework.Direct3D12.SourceGenerator\Beehive.Framework.Direct3D12.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+      <ProjectReference Include="..\Beehive.Framework.Generating\Beehive.Framework.Generating.csproj" />
       <ProjectReference Include="..\Beehive.Framework\Beehive.Framework.csproj" />
     </ItemGroup>
 
