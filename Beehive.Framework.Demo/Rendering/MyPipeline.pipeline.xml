@@ -1,5 +1,11 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
 <RenderPipeline xmlns="https://natsurainko.github.io/beehive.framework/rendering/schema"
                 Class="Beehive.Framework.Demo.Rendering.MyPipeline">
-
+    <RenderPipeline.Resources>
+        <BackBuffer Id="BackBuffer"/>
+    </RenderPipeline.Resources>
+    
+    <RenderPipeline.Passes>
+        <RenderPass Id="Present" Definition="Passes/PresentPass.pass.xml"/>
+    </RenderPipeline.Passes>
 </RenderPipeline>
