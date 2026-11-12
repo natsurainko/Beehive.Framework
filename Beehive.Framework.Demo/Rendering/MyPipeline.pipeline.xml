@@ -6,6 +6,12 @@
     </RenderPipeline.Resources>
     
     <RenderPipeline.Passes>
-        <RenderPass Id="Present" Definition="Passes/PresentPass.pass.xml"/>
+        <RenderPass Id="Present" Definition="Passes/PresentPass.pass.xml">
+            <RenderPass.Bindings>
+                <ResourceBinding Name="BackBuffer" Resource="BackBuffer"/>
+            </RenderPass.Bindings>
+        </RenderPass>
     </RenderPipeline.Passes>
+    
+    <RenderPipeline.Present Resource="BackBuffer"/>
 </RenderPipeline>

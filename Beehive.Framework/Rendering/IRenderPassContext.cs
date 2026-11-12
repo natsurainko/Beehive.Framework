@@ -4,13 +4,13 @@ namespace Beehive.Framework.Rendering;
 
 public interface IRenderPassContext : IDisposable
 {
-    void ClearColorAttachment(uint slot, ref readonly Vector4D<float> color);
+    void ClearColorTarget(uint slot,in Vector4D<float> color);
 
-    void ClearDepthAttachment(float depth);
+    void ClearDepthTarget(uint slot, float depth);
 
-    void ClearStencilAttachment(byte stencil);
+    void ClearStencilTarget(uint slot, byte stencil);
 
-    void ClearDepthStencilAttachment(float depth, byte stencil);
+    void ClearDepthStencilTarget(uint slot, float depth, byte stencil);
     
     void Draw();
     

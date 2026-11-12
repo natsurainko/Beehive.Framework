@@ -1,7 +1,6 @@
-﻿using System.Xml;
-using System.Xml.Schema;
+﻿using System.Xml.Schema;
 
-namespace Beehive.Framework.Direct3D12.SourceGenerator;
+namespace Beehive.Framework.SourceGenerator.Common;
 
 public static class Constants
 {
@@ -15,7 +14,7 @@ public static class Constants
     static Constants()
     {
         using var stream = typeof(Constants).Assembly.GetManifestResourceStream(
-            "Beehive.Framework.Direct3D12.SourceGenerator.schema.xsd") ?? throw new InvalidOperationException();
+            "Beehive.Framework.SourceGenerator.Common.schema.xsd") ?? throw new InvalidOperationException();
         using var reader = XmlReader.Create(stream);
 
         XmlSchema = new XmlSchemaSet();

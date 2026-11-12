@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <HasSharedItems>true</HasSharedItems>
+    <SharedGUID>{5AC957B8-AB8D-4F4E-A8C8-1D17015B1735}</SharedGUID>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <Import_RootNamespace>Beehive.Framework.SourceGenerator.Common</Import_RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**\*.cs"
+             Exclude="$(MSBuildThisFileDirectory)bin\**;$(MSBuildThisFileDirectory)obj\**" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../schema.xsd"
+                      LogicalName="Beehive.Framework.SourceGenerator.Common.schema.xsd" />
+  </ItemGroup>
+</Project>

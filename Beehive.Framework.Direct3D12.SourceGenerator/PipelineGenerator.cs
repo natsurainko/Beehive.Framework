@@ -1,7 +1,7 @@
-﻿using System.Collections.Immutable;
-using Beehive.Framework.Direct3D12.SourceGenerator.Diagnostics;
-using Beehive.Framework.Direct3D12.SourceGenerator.Helpers;
-using Beehive.Framework.Direct3D12.SourceGenerator.Models;
+﻿using Beehive.Framework.Direct3D12.SourceGenerator.Emitters;
+using Beehive.Framework.SourceGenerator.Common.Diagnostics;
+using Beehive.Framework.SourceGenerator.Common.Helpers;
+using Beehive.Framework.SourceGenerator.Common.Models;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator;
 
@@ -57,8 +57,12 @@ public class PipelineGenerator : IIncrementalGenerator
                 
                 return;
             }
+
+            if (!RenderPipelineModel.TryParse(xmlFile, passFiles, compilation, context, out var pipelineModel)) return;
             
-            RenderPipelineModel.TryParse(xmlFile, passFiles, compilation, context, out var pipelineModel);
+            context.AddSource(
+                hintName: $"{pipelineModel!.Class.ToDisplayString()}.D3D12.g.cs",
+                source: PipelineEmitter.Emit(pipelineModel, context, compilation).ToFullString());
         });
     }
 }

@@ -1,6 +1,6 @@
 ﻿using System.IO;
 
-namespace Beehive.Framework.Direct3D12.SourceGenerator.Helpers;
+namespace Beehive.Framework.SourceGenerator.Common.Helpers;
 
 public static class PathHelper
 {

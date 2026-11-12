@@ -1,4 +1,4 @@
-﻿namespace Beehive.Framework.Direct3D12.SourceGenerator.Diagnostics;
+﻿namespace Beehive.Framework.SourceGenerator.Common.Diagnostics;
 
 public static class XmlDiagnostics
 {
@@ -19,4 +19,13 @@ public static class XmlDiagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "The additional XML file does not conform to the rendering pipeline schema. Check its elements, attributes, and constraints.");
+    
+    public static readonly DiagnosticDescriptor UnexpectedRoot = new(
+        id: "BFG0003",
+        title: "Unexpected XML root",
+        messageFormat: "Expected root element '{0}', but found '{1}'.",
+        category: "BFG",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Use the root element required by this parser.");
 }

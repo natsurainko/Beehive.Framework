@@ -4,5 +4,10 @@
   <Project Path="Beehive.Framework.Demo/Beehive.Framework.Demo.csproj" />
   <Project Path="Beehive.Framework.Direct3D12.SourceGenerator/Beehive.Framework.Direct3D12.SourceGenerator.csproj" />
   <Project Path="Beehive.Framework.Direct3D12/Beehive.Framework.Direct3D12.csproj" />
+  <Project Path="Beehive.Framework.SourceGenerator.Common/Beehive.Framework.SourceGenerator.Common.shproj" />
   <Project Path="Beehive.Framework/Beehive.Framework.csproj" />
+
+  <Folder Name="/schemas/">
+    <File Path="schema.xsd" />
+  </Folder>
 </Solution>

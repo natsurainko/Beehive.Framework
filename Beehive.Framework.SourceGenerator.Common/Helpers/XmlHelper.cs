@@ -1,10 +1,8 @@
-﻿using System.Xml;
-using System.Xml.Linq;
-using System.Xml.Schema;
-using Beehive.Framework.Direct3D12.SourceGenerator.Diagnostics;
+﻿using System.Xml.Schema;
+using Beehive.Framework.SourceGenerator.Common.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Beehive.Framework.Direct3D12.SourceGenerator.Helpers;
+namespace Beehive.Framework.SourceGenerator.Common.Helpers;
 
 public static class XmlHelper
 {

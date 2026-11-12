@@ -1,5 +1,7 @@
-﻿using Beehive.Framework.Direct3D12.SourceGenerator.Diagnostics;
-using Beehive.Framework.Direct3D12.SourceGenerator.Helpers;
+﻿using Beehive.Framework.Direct3D12.SourceGenerator.Emitters;
+using Beehive.Framework.SourceGenerator.Common.Diagnostics;
+using Beehive.Framework.SourceGenerator.Common.Helpers;
+using Beehive.Framework.SourceGenerator.Common.Models;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator;
 
@@ -24,9 +26,8 @@ public class PassGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(xmlFiles.Combine(context.CompilationProvider), static (context, data) =>
         {
-            XmlFile xmlFile = data.Left;
-            Compilation compilation = data.Right;
-
+            (XmlFile xmlFile, Compilation compilation) = data;
+            
             if (xmlFile.Exception is not null)
             {
                 context.ReportDiagnostic(
@@ -38,8 +39,11 @@ public class PassGenerator : IIncrementalGenerator
                 return;
             }
 
-            var document = xmlFile.Document!;
+            if (!RenderPassModel.TryParse(xmlFile, compilation, context, out var passModel)) return;
             
+            context.AddSource(
+                hintName: $"{passModel!.Class.ToDisplayString()}.D3D12.g.cs",
+                source: PassEmitter.Emit(passModel).ToFullString());
         });
     }
 }

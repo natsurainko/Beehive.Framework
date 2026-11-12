@@ -88,6 +88,12 @@
     <xs:complexType name="ParameterType">
         <xs:attribute name="Name" type="xs:NCName" use="required"/>
     </xs:complexType>
+    <xs:group name="NonBackBufferParameters">
+        <xs:choice>
+            <xs:element name="Texture2D" type="tns:ParameterType"/>
+            <xs:element name="ConstantBuffer" type="tns:ParameterType"/>
+        </xs:choice>
+    </xs:group>
     <xs:complexType name="OutputType">
         <xs:attribute name="Name" type="xs:NCName" use="required"/>
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
@@ -176,7 +182,7 @@
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
         <xs:attribute name="ClearColor" type="tns:ClearColorType"/>
     </xs:complexType>
-    <xs:complexType name="DepthTargetType">
+    <xs:complexType name="DepthStencilTargetType">
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
         <xs:attribute name="ClearDepth" type="tns:ClearDepthType"/>
         <xs:attribute name="ClearStencil" type="tns:ClearStencilType"/>
@@ -280,10 +286,18 @@
             <xs:sequence>
                 <xs:element name="RenderPass.Parameters" minOccurs="0">
                     <xs:complexType>
-                        <xs:choice minOccurs="1" maxOccurs="unbounded">
-                            <xs:element name="Texture2D" type="tns:ParameterType"/>
-                            <xs:element name="BackBuffer" type="tns:ParameterType"/>
-                            <xs:element name="ConstantBuffer" type="tns:ParameterType"/>
+                        <xs:choice>
+                            <xs:sequence>
+                                <xs:element name="BackBuffer" type="tns:ParameterType"/>
+                                <xs:group ref="tns:NonBackBufferParameters" minOccurs="0" maxOccurs="unbounded"/>
+                            </xs:sequence>
+                            <xs:sequence>
+                                <xs:group ref="tns:NonBackBufferParameters" maxOccurs="unbounded"/>
+                                <xs:sequence minOccurs="0">
+                                    <xs:element name="BackBuffer" type="tns:ParameterType"/>
+                                    <xs:group ref="tns:NonBackBufferParameters" minOccurs="0" maxOccurs="unbounded"/>
+                                </xs:sequence>
+                            </xs:sequence>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
@@ -330,7 +344,7 @@
                     <xs:complexType>
                         <xs:choice minOccurs="1" maxOccurs="unbounded">
                             <xs:element name="ColorTarget" type="tns:ColorTargetType"/>
-                            <xs:element name="DepthTarget" type="tns:DepthTargetType"/>
+                            <xs:element name="DepthStencilTarget" type="tns:DepthStencilTargetType"/>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>

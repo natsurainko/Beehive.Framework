@@ -1,9 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Xml.Linq;
 
-namespace Beehive.Framework.Direct3D12.SourceGenerator.Helpers;
+namespace Beehive.Framework.SourceGenerator.Common.Helpers;
 
 public readonly struct XmlIfWrapper<T>(T value)
 {
@@ -42,8 +40,14 @@ public static class XmlLinqHelper
     
     public static bool ExistsElement(this XElement element, XName elementName) => element.Element(elementName) != null;
     
+    public static string MustAttribute(this XElement element, XName attributeName) 
+        => element.Attribute(attributeName)!.Value.Trim();
+    
     public static T MustAttribute<T>(this XElement element, XName attributeName, Func<string, T> converter) 
-        => converter(element.Attribute(attributeName)!.Value);
+        => converter(element.MustAttribute(attributeName));
+    
+    public static XElement MustElement(this XElement element, XName elementName)
+        => element.Element(elementName)!;
 
     public static XmlIfWrapper<XElement> IfElement(this XElement element, XName elementName)
     {
@@ -73,6 +77,9 @@ public static class XmlLinqHelper
 
 public static class XmlIfWrapperLinqExtensions
 {
+    public static XmlIfWrapper<IEnumerable<XElement>> Elements(this XmlIfWrapper<XElement> source)
+        => source.Cast(item => item.Elements());
+    
     public static XmlIfWrapper<IEnumerable<T>> Where<T>(this XmlIfWrapper<IEnumerable<T>> source, Func<T, bool> predicate)
         => source.Cast(items => items.Where(predicate));
 

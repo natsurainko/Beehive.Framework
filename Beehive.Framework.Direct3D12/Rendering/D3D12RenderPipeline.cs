@@ -78,8 +78,8 @@ public unsafe partial class D3D12RenderPipeline(
         }
         finally
         {
-            _context?.Dispose();
-            _heapSet?.Dispose();
+            _context.Dispose();
+            _heapSet.Dispose();
         }
     }
     
@@ -92,7 +92,11 @@ public unsafe partial class D3D12RenderPipeline
 
     public void Execute()
     {
-        
+        uint frameIndex = _swapChain.GetCurrentFrameIndex();
+        _context.BeginCommand(frameIndex, out var cmd);
+        ExecutePasses(cmd);
+        _context.EndCommand();
+        _commandQueue->ExecuteCommandLists(1, (ID3D12CommandList**)&cmd);
     }
 
     protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }

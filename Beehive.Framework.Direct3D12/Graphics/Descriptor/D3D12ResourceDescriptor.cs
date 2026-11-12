@@ -2,6 +2,7 @@
 using Silk.NET.Direct3D12;
 
 namespace Beehive.Framework.Direct3D12.Graphics.Descriptor;
+
 public record D3D12ResourceDescriptor
 (
     D3D12RenderResource Resource,
