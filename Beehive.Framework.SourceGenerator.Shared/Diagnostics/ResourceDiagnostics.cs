@@ -1,4 +1,4 @@
-namespace Beehive.Framework.SourceGenerator.Common.Diagnostics;
+namespace Beehive.Framework.SourceGenerator.Shared.Diagnostics;
 
 public static class ResourceDiagnostics
 {

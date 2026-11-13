@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Common.Graph;
-using Beehive.Framework.SourceGenerator.Common.Helpers;
-using Beehive.Framework.SourceGenerator.Common.Models;
+using Beehive.Framework.SourceGenerator.Shared.Graph;
+using Beehive.Framework.SourceGenerator.Shared.Helpers;
+using Beehive.Framework.SourceGenerator.Shared.Models;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator.Emitters;

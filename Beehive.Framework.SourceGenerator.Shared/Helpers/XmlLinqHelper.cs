@@ -1,7 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 
-namespace Beehive.Framework.SourceGenerator.Common.Helpers;
+namespace Beehive.Framework.SourceGenerator.Shared.Helpers;
 
 public readonly struct XmlIfWrapper<T>(T value)
 {

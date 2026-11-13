@@ -1,9 +1,9 @@
 ﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Common.Diagnostics;
-using Beehive.Framework.SourceGenerator.Common.Helpers;
-using Beehive.Framework.SourceGenerator.Common.Models;
+using Beehive.Framework.SourceGenerator.Shared.Diagnostics;
+using Beehive.Framework.SourceGenerator.Shared.Helpers;
+using Beehive.Framework.SourceGenerator.Shared.Models;
 
-namespace Beehive.Framework.SourceGenerator.Common.Graph;
+namespace Beehive.Framework.SourceGenerator.Shared.Graph;
 
 public class RenderPipelineGraph
 {

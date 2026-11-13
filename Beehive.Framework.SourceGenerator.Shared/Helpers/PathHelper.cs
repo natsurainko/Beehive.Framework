@@ -1,6 +1,6 @@
 ﻿using System.IO;
 
-namespace Beehive.Framework.SourceGenerator.Common.Helpers;
+namespace Beehive.Framework.SourceGenerator.Shared.Helpers;
 
 public static class PathHelper
 {

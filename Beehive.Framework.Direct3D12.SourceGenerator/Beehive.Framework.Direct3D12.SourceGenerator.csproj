@@ -22,5 +22,5 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" PrivateAssets="all" />
     </ItemGroup>
     
-    <Import Project="..\Beehive.Framework.SourceGenerator.Common\Beehive.Framework.SourceGenerator.Common.projitems" Label="Shared" />
+    <Import Project="..\Beehive.Framework.SourceGenerator.Shared\Beehive.Framework.SourceGenerator.Shared.projitems" Label="Shared" />
 </Project>

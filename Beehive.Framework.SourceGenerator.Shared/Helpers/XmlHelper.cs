@@ -1,8 +1,8 @@
 ﻿using System.Xml.Schema;
-using Beehive.Framework.SourceGenerator.Common.Diagnostics;
+using Beehive.Framework.SourceGenerator.Shared.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Beehive.Framework.SourceGenerator.Common.Helpers;
+namespace Beehive.Framework.SourceGenerator.Shared.Helpers;
 
 public static class XmlHelper
 {

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Common.Models;
+using Beehive.Framework.SourceGenerator.Shared.Models;
 
-namespace Beehive.Framework.SourceGenerator.Common.Helpers;
+namespace Beehive.Framework.SourceGenerator.Shared.Helpers;
 
 public class DiagnosticsCollection
 {

@@ -1,6 +1,6 @@
-using Beehive.Framework.SourceGenerator.Common.Helpers;
+using Beehive.Framework.SourceGenerator.Shared.Helpers;
 
-namespace Beehive.Framework.SourceGenerator.Common.Models;
+namespace Beehive.Framework.SourceGenerator.Shared.Models;
 
 public enum RenderShaderType
 {

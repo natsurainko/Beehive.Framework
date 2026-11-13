@@ -1,5 +1,5 @@
 ﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Common.Models;
+using Beehive.Framework.SourceGenerator.Shared.Models;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator.Emitters;

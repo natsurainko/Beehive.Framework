@@ -1,7 +1,7 @@
 ﻿using Beehive.Framework.Direct3D12.SourceGenerator.Emitters;
-using Beehive.Framework.SourceGenerator.Common.Diagnostics;
-using Beehive.Framework.SourceGenerator.Common.Helpers;
-using Beehive.Framework.SourceGenerator.Common.Models;
+using Beehive.Framework.SourceGenerator.Shared.Diagnostics;
+using Beehive.Framework.SourceGenerator.Shared.Helpers;
+using Beehive.Framework.SourceGenerator.Shared.Models;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator;
 

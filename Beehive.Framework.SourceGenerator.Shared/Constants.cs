@@ -1,6 +1,6 @@
 ﻿using System.Xml.Schema;
 
-namespace Beehive.Framework.SourceGenerator.Common;
+namespace Beehive.Framework.SourceGenerator.Shared;
 
 public static class Constants
 {
@@ -14,7 +14,7 @@ public static class Constants
     static Constants()
     {
         using var stream = typeof(Constants).Assembly.GetManifestResourceStream(
-            "Beehive.Framework.SourceGenerator.Common.schema.xsd") ?? throw new InvalidOperationException();
+            "Beehive.Framework.SourceGenerator.Shared.schema.xsd") ?? throw new InvalidOperationException();
         using var reader = XmlReader.Create(stream);
 
         XmlSchema = new XmlSchemaSet();

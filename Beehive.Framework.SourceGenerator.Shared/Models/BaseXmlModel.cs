@@ -1,4 +1,4 @@
-﻿namespace Beehive.Framework.SourceGenerator.Common.Models;
+﻿namespace Beehive.Framework.SourceGenerator.Shared.Models;
 
 public abstract class BaseXmlModel(XmlFile xmlFile, XElement element)
 {
