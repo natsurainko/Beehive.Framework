@@ -1,4 +1,5 @@
 ﻿using Beehive.Framework.Demo;
+using Beehive.Framework.Demo.Rendering;
 using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Hosting;
 using Beehive.Framework.Graphics;
@@ -15,6 +16,7 @@ windowOptions.Title = "Beehive Framework Demo";
 
 var builder = new GameApplicationBuilder(new GameApplicationOptions(GraphicsBackend.Direct3D12))
     .AddDirect3D12Backend()
+    .AddDirect3D12GeneratedPipeline()
     .ConfigureWindow<MainWindow>(windowOptions);
 
 builder.Services.Configure<D3D12GraphicsDeviceOptions>(o => o.EnableDebugLayer = true);

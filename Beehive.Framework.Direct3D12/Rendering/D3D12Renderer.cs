@@ -17,9 +17,13 @@ public class D3D12Renderer(D3D12GraphicsDevice graphicsDevice, RenderPipelinePro
     
     public D3D12CommandQueue CopyCommandQueue { get; } = graphicsDevice.CreateCommandQueue(new CommandQueueDesc(CommandListType.Copy));
     
-    public IRenderPipeline? RenderPipeline { get; } = providerFactory.GetRenderPipelineProvider()?.CreateRenderPipeline();
+    public IRenderPipeline? RenderPipeline { get; private set; }
 
-    public void Initialize(IWindow _) => RenderPipeline?.Initialize();
+    public void Initialize(IWindow _)
+    {
+        RenderPipeline = providerFactory.GetRenderPipelineProvider()?.CreateRenderPipeline();
+        RenderPipeline?.Initialize();
+    }
 
     public void Update(in GameUpdateTime gameUpdateTime) => RenderPipeline?.Update(in gameUpdateTime);
 

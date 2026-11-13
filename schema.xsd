@@ -342,9 +342,21 @@
                 </xs:element>
                 <xs:element name="RenderPass.Targets" minOccurs="0">
                     <xs:complexType>
-                        <xs:choice minOccurs="1" maxOccurs="unbounded">
-                            <xs:element name="ColorTarget" type="tns:ColorTargetType"/>
-                            <xs:element name="DepthStencilTarget" type="tns:DepthStencilTargetType"/>
+                        <xs:choice>
+                            <xs:sequence>
+                                <xs:element name="DepthStencilTarget" type="tns:DepthStencilTargetType"/>
+                                <xs:element name="ColorTarget" type="tns:ColorTargetType"
+                                            minOccurs="0" maxOccurs="unbounded"/>
+                            </xs:sequence>
+                            <xs:sequence>
+                                <xs:element name="ColorTarget" type="tns:ColorTargetType"
+                                            maxOccurs="unbounded"/>
+                                <xs:sequence minOccurs="0">
+                                    <xs:element name="DepthStencilTarget" type="tns:DepthStencilTargetType"/>
+                                    <xs:element name="ColorTarget" type="tns:ColorTargetType"
+                                                minOccurs="0" maxOccurs="unbounded"/>
+                                </xs:sequence>
+                            </xs:sequence>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>

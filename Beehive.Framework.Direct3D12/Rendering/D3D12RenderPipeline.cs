@@ -1,5 +1,6 @@
 ﻿using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Graphics.Descriptor;
+using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
@@ -25,6 +26,7 @@ public unsafe partial class D3D12RenderPipeline(
     protected uint _frameCount;
 
     protected D3D12ResourceDescriptor[] _swapChainDescriptors = [];
+    private ResourceBarrier[][] _swapChainBarriers = [];
 
     private bool _disposed;
     
@@ -39,7 +41,7 @@ public unsafe partial class D3D12RenderPipeline(
 
         InitializeResources();
         _heapSet = InitializeHeapSet();
-        InitializeSwapChainViews();
+        InitializeSwapChainResources();
         InitializeDescriptors();
         InitializeBarriers();
     }
@@ -52,17 +54,22 @@ public unsafe partial class D3D12RenderPipeline(
 
     protected virtual void InitializeBarriers() { }
 
-    protected virtual void DisposeBarriers() { }
-
-    private void InitializeSwapChainViews()
+    private void InitializeSwapChainResources()
     {
-        _swapChainDescriptors = new D3D12ResourceDescriptor[_frameCount];
+        _swapChainDescriptors = new D3D12ResourceDescriptor[_frameCount]; // Handles
+        _swapChainBarriers = new ResourceBarrier[_frameCount][];
         for (uint i = 0; i < _frameCount; i++)
         {
             var swapChainBuffer = _swapChain.GetBuffer(i);
+            var swapChainBufferPtr = swapChainBuffer.GetResource();
             _heapSet[DescriptorHeapType.Rtv].Allocate(out var cpuHandle, out _);
-            _device->CreateRenderTargetView(swapChainBuffer.GetResource(), null, cpuHandle);
+            _device->CreateRenderTargetView(swapChainBufferPtr, null, cpuHandle);
             _swapChainDescriptors[i] = new D3D12ResourceDescriptor(swapChainBuffer, cpuHandle, null, DescriptorHeapType.Rtv);
+            _swapChainBarriers[i] =
+            [
+                D3D12ResourceBarrier.Transition(swapChainBufferPtr, ResourceStates.Present, ResourceStates.RenderTarget),
+                D3D12ResourceBarrier.Transition(swapChainBufferPtr, ResourceStates.RenderTarget, ResourceStates.Present)
+            ];
         }
     }
     
@@ -73,7 +80,6 @@ public unsafe partial class D3D12RenderPipeline(
 
         try
         {
-            DisposeBarriers();
             DisposeResources();
         }
         finally
@@ -94,21 +100,28 @@ public unsafe partial class D3D12RenderPipeline
     {
         uint frameIndex = _swapChain.GetCurrentFrameIndex();
         _context.BeginCommand(frameIndex, out var cmd);
-        ExecutePasses(cmd);
+
+        fixed (ResourceBarrier* barrierPtr = _swapChainBarriers[frameIndex])
+        {
+            cmd->ResourceBarrier(1, in barrierPtr[0]);
+            ExecutePasses(cmd, frameIndex);
+            cmd->ResourceBarrier(1, in barrierPtr[1]);
+        }
+        
         _context.EndCommand();
         _commandQueue->ExecuteCommandLists(1, (ID3D12CommandList**)&cmd);
     }
 
-    protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
-
-    protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList) { }
+    protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
+    
+    // protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
 }
 
 public unsafe partial class D3D12RenderPipeline
 {
     public void Resize(uint width, uint height)
     {
-        ResizeSwapChainViews();
+        ResizeSwapChainResources();
         ResizeResources(width, height);
         ResizeDescriptors(width, height);
         ResizeBarriers(width, height);
@@ -120,9 +133,18 @@ public unsafe partial class D3D12RenderPipeline
 
     protected virtual void ResizeBarriers(uint width, uint height) { }
 
-    private void ResizeSwapChainViews()
+    private void ResizeSwapChainResources()
     {
-        foreach (var (resource, cpuHandle, _, _) in _swapChainDescriptors)
-            _device->CreateRenderTargetView(resource.GetResource(), null, cpuHandle);
+        for (int i = 0; i < _swapChainDescriptors.Length; i++)
+        {
+            var (resource, cpuHandle, _, _) =  _swapChainDescriptors[i];
+            var resourcePtr = resource.GetResource();
+            _device->CreateRenderTargetView(resourcePtr, null, cpuHandle);
+            _swapChainBarriers[i] =
+            [
+                D3D12ResourceBarrier.Transition(resourcePtr, ResourceStates.Present, ResourceStates.RenderTarget),
+                D3D12ResourceBarrier.Transition(resourcePtr, ResourceStates.RenderTarget, ResourceStates.Present)
+            ];
+        }
     }
 }

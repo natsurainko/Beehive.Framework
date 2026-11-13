@@ -22,8 +22,8 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
     private ComPtr<ID3D12Device10> _device;
     private ComPtr<IDXGIFactory7> _dxgiFactory;
     
-    private ID3D12DebugDevice2* _debugDevice;
-    private IDXGIDebug1* _dxgiDebug;
+    private ComPtr<ID3D12InfoQueue1> _deviceInfoQueue;
+    private uint _deviceInfoQueueMessageFuncCookie;
     
     private readonly PfnMessageFunc _deviceInfoQueueMessageFunc;
     private readonly D3D12GraphicsDeviceOptions _deviceOptions;
@@ -116,20 +116,14 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
             if (_deviceOptions.EnableDebugLayer)
             {
                 #region QueryInterface();
-                SilkMarshal.ThrowHResult(_device.QueryInterface(out ComPtr<ID3D12DebugDevice2> debugDevice));
-                _debugDevice = debugDevice.Handle;
-                debugDevice.Dispose();
-            
-                uint cookie = 0; // Dropped
-                SilkMarshal.ThrowHResult(_device.QueryInterface(out ComPtr<ID3D12InfoQueue1> infoQueue));
-                infoQueue.RegisterMessageCallback
+                SilkMarshal.ThrowHResult(_device.QueryInterface(out _deviceInfoQueue));
+                _deviceInfoQueue.RegisterMessageCallback
                 (
                     _deviceInfoQueueMessageFunc,
                     MessageCallbackFlags.FlagNone,
                     null,
-                    ref cookie
+                    ref _deviceInfoQueueMessageFuncCookie
                 );
-                infoQueue.Dispose();
                 #endregion
             }
             
@@ -167,8 +161,7 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
         debug.Dispose();
         
         SilkMarshal.ThrowHResult(_dxgiApi.GetDebugInterface1(0, out ComPtr<IDXGIDebug1> dxgiDebug));
-        _dxgiDebug = dxgiDebug.Handle;
-        _dxgiDebug->EnableLeakTrackingForThread();
+        dxgiDebug.EnableLeakTrackingForThread();
         dxgiDebug.Dispose();
         
         LogDebugLayerEnabled();
@@ -178,30 +171,30 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
     
     public void Dispose()
     {
-        if (_deviceOptions.EnableDebugLayer)
-        {
-            #region ReportLiveObjects();
-            
-            // Manually release d3d12Device in advance to prevent redundant reporting.
-            _device.Dispose();
-            _device = default;
-            LogReportDeviceLiveObjects();
-            SilkMarshal.ThrowHResult(_debugDevice->ReportLiveDeviceObjects(RldoFlags.Detail | RldoFlags.IgnoreInternal));
-            
-            // Manually release dxgiFactory in advance to prevent redundant reporting.
-            _dxgiFactory.Dispose();
-            _dxgiFactory = default;
-            LogReportDXGILiveObjects();
-        
-            SilkMarshal.ThrowHResult(_dxgiDebug->ReportLiveObjects(DXGI_DEBUG_DXGI, DebugRloFlags.Detail | DebugRloFlags.IgnoreInternal));
-            
-            #endregion
-        }
-        
         _device.Dispose();
         _device = default;
         _dxgiFactory.Dispose();
         _dxgiFactory = default;
+
+        if (_deviceOptions.EnableDebugLayer)
+        {
+            // Report after releasing device references, using an independently owned debug interface.
+            SilkMarshal.ThrowHResult(_dxgiApi.GetDebugInterface1(0, out ComPtr<IDXGIDebug1> dxgiDebug));
+            try
+            {
+                LogReportDXGILiveObjects();
+                SilkMarshal.ThrowHResult(dxgiDebug.ReportLiveObjects(
+                    DXGI_DEBUG_ALL, DebugRloFlags.Detail | DebugRloFlags.IgnoreInternal));
+            }
+            finally
+            {
+                dxgiDebug.Dispose();
+            }
+            
+            _deviceInfoQueue.UnregisterMessageCallback(_deviceInfoQueueMessageFuncCookie);
+            _deviceInfoQueue.Dispose();
+            _deviceInfoQueue = default;
+        }
         
         LogDeviceDisposed();
     }
@@ -248,9 +241,6 @@ public partial class D3D12GraphicsDevice
 
     [LoggerMessage(Level = LogLevel.Information, Message = "D3D12 Debug Layer Enabled")]
     private partial void LogDebugLayerEnabled();
-    
-    [LoggerMessage(Level = LogLevel.Information, Message = "D3D12 Live Device Objects")]
-    private partial void LogReportDeviceLiveObjects();
     
     [LoggerMessage(Level = LogLevel.Information, Message = "DXGI Live Objects")]
     // ReSharper disable once InconsistentNaming

@@ -30,8 +30,8 @@ public static class PassEmitter
             )
             .AddMembers([..commonMembers]), c => c
             .AddUsings(
-                UsingDirective(ParseName("Silk.NET.Direct3D12")),
-                UsingDirective(ParseName("Beehive.Framework.Direct3D12.Rendering"))
+                UsingDirective(ParseName("Beehive.Framework.Direct3D12.Rendering")),
+                UsingDirective(ParseName("Silk.NET.Direct3D12"))
             )
         );
     }

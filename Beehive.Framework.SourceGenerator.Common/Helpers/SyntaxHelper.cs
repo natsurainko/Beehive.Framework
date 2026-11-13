@@ -46,6 +46,28 @@ public static class SyntaxHelper
             .NormalizeWhitespace();
     }
     
+    public static MethodDeclarationSyntax MethodPublicExpressionBody(
+        string name,
+        TypeSyntax returnType,
+        ExpressionSyntax expression,
+        params ParameterSyntax[] parameters)
+    {
+        return MethodDeclaration(returnType, name)
+            .AddModifiers(Token(SyntaxKind.PublicKeyword))
+            .WithParameterList(ParameterList(SeparatedList(parameters)))
+            .WithExpressionBody(ArrowExpressionClause(expression))
+            .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
+    }
+    
+    public static PropertyDeclarationSyntax PropertyPublicExpressionBody(
+        string name, TypeSyntax type, ExpressionSyntax expression)
+    {
+        return PropertyDeclaration(type, name)
+            .AddModifiers(Token(SyntaxKind.PublicKeyword))
+            .WithExpressionBody(ArrowExpressionClause(expression))
+            .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
+    }
+    
     public static PropertyDeclarationSyntax PropertyPublicGetOnly(
         string name, TypeSyntax type, ExpressionSyntax initializer)
     {

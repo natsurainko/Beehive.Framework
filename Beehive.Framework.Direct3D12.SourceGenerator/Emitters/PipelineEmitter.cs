@@ -37,21 +37,104 @@ public static class PipelineEmitter
                         Token(SyntaxKind.SealedKeyword))
                     .WithParameterList(constructorParameters)
                     .AddBaseListTypes(baseType)
-                    .AddMembers(PipelineMembers(pipelineModel, context, compilation))
+                    .AddMembers(PipelineMembers(pipelineModel, context, compilation)),
+                ProviderDeclaration(pipelineModel)
             ), c => c
+            .AddMembers(ExtensionsDeclaration(pipelineModel))
             .AddUsings(
+                UsingDirective(ParseName("Beehive.Framework.Hosting")),
                 UsingDirective(ParseName("Beehive.Framework.Runtime")),
+                UsingDirective(ParseName("Beehive.Framework.Rendering")),
                 UsingDirective(ParseName("Microsoft.Extensions.DependencyInjection")),
+                UsingDirective(ParseName("Microsoft.Extensions.DependencyInjection.Extensions")),
                 UsingDirective(ParseName("Silk.NET.Direct3D12"))
             )
         );
     }
 
+    private static ClassDeclarationSyntax ProviderDeclaration(RenderPipelineModel pipelineModel)
+    {
+        const string backendType = "global::Beehive.Framework.Graphics.GraphicsBackend";
+        
+        TypeSyntax className = IdentifierName($"{pipelineModel.Class
+            .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.D3D12");
+
+        var initializer = InvocationExpression(
+            MemberAccessExpression(
+                SyntaxKind.SimpleMemberAccessExpression,
+                ParseExpression("ActivatorUtilities"),
+                GenericName(
+                    Identifier("CreateInstance"),
+                    TypeArgumentList(SingletonSeparatedList(className))
+                )
+            ),
+            ArgumentList(
+                SingletonSeparatedList(
+                    Argument(IdentifierName("serviceProvider"))
+                )
+            )
+        );
+        
+        return ClassDeclaration("D3D12Provider")
+            .AddModifiers(
+                Token(SyntaxKind.PublicKeyword),
+                Token(SyntaxKind.SealedKeyword))
+            .AddBaseListTypes(SimpleBaseType(ParseTypeName("IRenderPipelineProvider")))
+            .WithParameterList(ParameterList(
+                SingletonSeparatedList(Parameter(Identifier("serviceProvider"))
+                    .WithType(ParseTypeName("global::System.IServiceProvider")))
+            ))
+            .AddMembers(
+                PropertyPublicExpressionBody(
+                    "GraphicsBackend",
+                    ParseTypeName(backendType),
+                    ParseExpression($"{backendType}.Direct3D12")
+                ),
+                MethodPublicExpressionBody(
+                    "CreateRenderPipeline",
+                    IdentifierName("IRenderPipeline"),
+                    initializer
+                )
+            );
+    }
+
+    private static ClassDeclarationSyntax ExtensionsDeclaration(RenderPipelineModel pipelineModel)
+    {
+        var classType = $"{pipelineModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.D3D12Provider";
+        
+        return ClassDeclaration("D3D12Extensions")
+            .AddModifiers(
+                Token(SyntaxKind.PublicKeyword),
+                Token(SyntaxKind.StaticKeyword))
+            .AddMembers(
+                MethodDeclaration(ParseTypeName("GameApplicationBuilder"), "AddDirect3D12GeneratedPipeline")
+                    .AddModifiers(
+                        Token(SyntaxKind.PublicKeyword),
+                        Token(SyntaxKind.StaticKeyword)
+                    )
+                    .AddParameterListParameters(
+                        Parameter(Identifier("builder"))
+                            .WithType(IdentifierName("GameApplicationBuilder"))
+                            .AddModifiers(Token(SyntaxKind.ThisKeyword))
+                    )
+                    .WithBody(Block(
+                        ParseStatement($"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {classType}>());"),
+                        ParseStatement("return builder;")
+                    ))
+            );
+    }
+    
     private static MemberDeclarationSyntax[] PipelineMembers(RenderPipelineModel pipelineModel,
         SourceProductionContext context, Compilation compilation)
     {
         List<MemberDeclarationSyntax> members = [];
         DiagnosticsCollection diagnostics = new();
+
+        if (pipelineModel.Present == null)
+        {
+            // TODO: WARN
+            return [];
+        }
 
         var graph = RenderPipelineGraphBuilder.Build(pipelineModel, diagnostics);
         var sorted = graph.TryTopologicalSort(diagnostics, out var topologicalSort);
@@ -60,6 +143,7 @@ public static class PipelineEmitter
 
         members.AddRange(PassProperties(topologicalSort, compilation, out var updatablePassModels));
         if (!updatablePassModels.IsEmpty) members.Add(UpdateOverrideMethod(updatablePassModels));
+        members.Add(ExecutePassesOverrideMethod(topologicalSort));
         
         return [.. members];
     }
@@ -142,5 +226,63 @@ public static class PipelineEmitter
             .WithParameterList(ParameterList(SingletonSeparatedList(gameUpdateTimeParameter)))
             .WithBody(Block(statements));
     }
-    
+
+    private static MethodDeclarationSyntax ExecutePassesOverrideMethod(ImmutableArray<RenderPassNode> passNodes)
+    {
+        List<StatementSyntax> statements = [ ParseStatement("var backBufferHandle = _swapChainDescriptors[frameIndex].CpuHandle;") ];
+
+        foreach (var passNode in passNodes)
+        {
+            var passDefinition = passNode.Pass.Definition;
+            var hasBackBufferTarget = passDefinition.Targets.Any(target =>
+                passDefinition.Parameters.TryGetValue(target.Resource, out var parameter)
+                && parameter.ResourceType == RenderResourceType.BackBuffer);
+
+            List<ArgumentSyntax> prepareTargetsBeforeExecuteArguments = [ Argument(IdentifierName("_context")) ];
+            if (hasBackBufferTarget)
+                prepareTargetsBeforeExecuteArguments.Add(Argument(IdentifierName("backBufferHandle")));
+            
+            statements.Add(ExpressionStatement(
+                InvocationExpression(
+                    MemberAccessExpression(
+                        SyntaxKind.SimpleMemberAccessExpression,
+                        IdentifierName(passNode.Id),
+                        IdentifierName("PrepareTargetsBeforeExecute")
+                    ),
+                    ArgumentList(SeparatedList(prepareTargetsBeforeExecuteArguments))
+                )
+            ));
+            
+            statements.Add(ExpressionStatement(
+                InvocationExpression(
+                    MemberAccessExpression(
+                        SyntaxKind.SimpleMemberAccessExpression,
+                        ParenthesizedExpression(
+                            CastExpression(IdentifierName("IRenderPass"), IdentifierName(passNode.Id))
+                        ),
+                        IdentifierName("Execute")
+                    ),
+                    ArgumentList(SingletonSeparatedList(
+                        Argument(IdentifierName("_context"))
+                    ))
+                )
+            ));
+        }
+        
+        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "ExecutePasses")
+            .AddModifiers(
+                Token(SyntaxKind.ProtectedKeyword),
+                Token(SyntaxKind.UnsafeKeyword),
+                Token(SyntaxKind.OverrideKeyword)
+            )
+            .WithParameterList(ParameterList(
+                SeparatedList( [
+                    Parameter(Identifier("commandList"))
+                        .WithType(IdentifierName("ID3D12GraphicsCommandList5*")),
+                    Parameter(Identifier("frameIndex"))
+                        .WithType(IdentifierName("uint"))
+                ])
+            ))
+            .WithBody(Block(statements));
+    }
 }
