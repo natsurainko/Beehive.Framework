@@ -1,6 +1,16 @@
-﻿namespace Beehive.Framework.Demo.Rendering;
+﻿using System.Numerics;
+using Beehive.Framework.Generating.Rendering;
 
-public class FrameConstants
+namespace Beehive.Framework.Demo.Rendering;
+
+[BufferLayout]
+public abstract partial class FrameConstants
 {
+    public abstract Matrix4x4 ViewMatrix { get; set; }
     
+    public abstract Matrix4x4 ProjectionMatrix { get; set; }
+    
+    public abstract Matrix4x4 ViewProjectionMatrix { get; set; }
+    
+    public abstract Vector3 CameraPosition { get; set; }
 }

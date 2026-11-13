@@ -7,7 +7,8 @@ public enum RenderResourceType
 {
     BackBuffer,
     Texture2D,
-    ConstantBuffer
+    ConstantBuffer,
+    StructuredBuffer,
 }
 
 public enum TextureFormat
@@ -30,18 +31,20 @@ public enum ResizeMode
 
 public abstract class RenderResourceModel(XmlFile xmlFile, XElement element) : BaseXmlModel(xmlFile, element)
 {
-    public string Id { get; set; }
+    public string Id { get; set; } = null!;
 
     public abstract RenderResourceType ResourceType { get; }
 
     // The containing document must have passed ValidateSchema first.
-    public static RenderResourceModel? TryParse(XmlFile xmlFile, XElement element, DiagnosticsCollection diagnostics)
+    public static RenderResourceModel? TryParse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
     {
         string id = element.MustAttribute("Id");
         return element.Name.LocalName switch
         {
             "BackBuffer" => new BackBufferModel(xmlFile, element) { Id = id },
             "Texture2D" => Texture2DModel.Parse(xmlFile, element, diagnostics),
+            "ConstantBuffer" => ConstantBufferModel.Parse(xmlFile, element, compilation, diagnostics),
+            "StructuredBuffer" => StructuredBufferModel.Parse(xmlFile, element, compilation, diagnostics),
             _ => null // Never Reach
         };
     }
@@ -108,4 +111,35 @@ public class Texture2DModel(XmlFile xmlFile, XElement element) : RenderResourceM
 public class ConstantBufferModel(XmlFile xmlFile, XElement element) : RenderResourceModel(xmlFile, element)
 {
     public override RenderResourceType ResourceType => RenderResourceType.ConstantBuffer;
+    
+    public INamedTypeSymbol Class { get; set; } = null!;
+
+    public static ConstantBufferModel Parse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
+    {
+        return new ConstantBufferModel(xmlFile, element)
+        {
+            Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
+                .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
+                    element.Attribute("Class"), 
+                    element.MustAttribute("Class")))!
+        };
+    }
+}
+
+public class StructuredBufferModel(XmlFile xmlFile, XElement element) : RenderResourceModel(xmlFile, element)
+{
+    public override RenderResourceType ResourceType => RenderResourceType.StructuredBuffer;
+
+    public INamedTypeSymbol Class { get; set; } = null!;
+    
+    public static StructuredBufferModel Parse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
+    {
+        return new StructuredBufferModel(xmlFile, element)
+        {
+            Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
+                .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
+                    element.Attribute("Class"), 
+                    element.MustAttribute("Class")))!
+        };
+    }
 }

@@ -9,19 +9,26 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\Beehive.Framework.Direct3D12\Beehive.Framework.Direct3D12.csproj" />
-      <ProjectReference Include="..\Beehive.Framework.Direct3D12.SourceGenerator\Beehive.Framework.Direct3D12.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-      <ProjectReference Include="..\Beehive.Framework.Generating\Beehive.Framework.Generating.csproj" />
-      <ProjectReference Include="..\Beehive.Framework\Beehive.Framework.csproj" />
+        <ProjectReference Include="..\Beehive.Framework\Beehive.Framework.csproj" />
+        <ProjectReference Include="..\Beehive.Framework.Generating\Beehive.Framework.Generating.csproj" />
+        <ProjectReference Include="..\Beehive.Framework.Common.SourceGenerator\Beehive.Framework.Common.SourceGenerator.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+        
+        <ProjectReference Include="..\Beehive.Framework.Direct3D12\Beehive.Framework.Direct3D12.csproj" />
+        <ProjectReference Include="..\Beehive.Framework.Direct3D12.SourceGenerator\Beehive.Framework.Direct3D12.SourceGenerator.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+      
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
-      <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+        <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+        <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     </ItemGroup>
     
     <ItemGroup>
         <AdditionalFiles Include="**\*.pipeline.xml"/>
         <AdditionalFiles Include="**\*.pass.xml"/>
     </ItemGroup>
+
+    <Import Project="..\targets\GenerateHlslLayoutsTask.target" />
 </Project>

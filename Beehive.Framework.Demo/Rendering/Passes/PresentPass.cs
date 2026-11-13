@@ -10,7 +10,7 @@ public partial class PresentPass : IRenderPass, IGameUpdate
 {
     private Vector4D<float> _clearColor = new(1f, 0f, 0f, 1f);
     private const double offset = Math.PI * 2.0 / 3.0;
-        
+    
     public void Update(in GameUpdateTime gameUpdateTime)
     {
         double phase = gameUpdateTime.Total * 0.8;
@@ -18,7 +18,7 @@ public partial class PresentPass : IRenderPass, IGameUpdate
         _clearColor.Y = (float)(0.5 + 0.5 * Math.Sin(phase + offset));
         _clearColor.Z = (float)(0.5 + 0.5 * Math.Sin(phase + offset * 2.0));
     }
-        
+    
     public void Execute(IRenderPassContext context)
     {
         context.ClearColorTarget(Targets.BackBuffer, in _clearColor);

@@ -1,14 +1,18 @@
 <Solution>
+  <Project Path="Beehive.Framework/Beehive.Framework.csproj" />
   <Project Path="Beehive.Framework.Generating/Beehive.Framework.Generating.csproj" />
+  <Project Path="Beehive.Framework.SourceGenerator.Shared/Beehive.Framework.SourceGenerator.Shared.shproj" />
+  <Project Path="Beehive.Framework.BuildTasks/Beehive.Framework.BuildTasks.csproj" />
+  <Project Path="Beehive.Framework.Common.SourceGenerator/Beehive.Framework.Common.SourceGenerator.csproj" />
+  <Project Path="Beehive.Framework.Direct3D12/Beehive.Framework.Direct3D12.csproj" />
+  <Project Path="Beehive.Framework.Direct3D12.SourceGenerator/Beehive.Framework.Direct3D12.SourceGenerator.csproj" />
   <Project Path="Beehive.Framework.OpenGL/Beehive.Framework.OpenGL.csproj" />
   <Project Path="Beehive.Framework.Demo/Beehive.Framework.Demo.csproj" />
-  <Project Path="Beehive.Framework.Direct3D12.SourceGenerator/Beehive.Framework.Direct3D12.SourceGenerator.csproj" />
-  <Project Path="Beehive.Framework.Direct3D12/Beehive.Framework.Direct3D12.csproj" />
-  <Project Path="Beehive.Framework.SourceGenerator.Shared/Beehive.Framework.SourceGenerator.Shared.shproj" />
-  <Project Path="Beehive.Framework.Common.SourceGenerator/Beehive.Framework.Common.SourceGenerator.csproj" />
-  <Project Path="Beehive.Framework/Beehive.Framework.csproj" />
 
   <Folder Name="/schemas/">
     <File Path="schema.xsd" />
+  </Folder>
+  <Folder Name="/targets/">
+    <File Path="targets/GenerateHlslLayoutsTask.target" />
   </Folder>
 </Solution>

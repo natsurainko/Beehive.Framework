@@ -1,41 +1,52 @@
-<?xml version='1.0' encoding='utf-8'?>
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tns="https://natsurainko.github.io/beehive.framework/rendering/schema" xmlns="https://natsurainko.github.io/beehive.framework/rendering/schema" targetNamespace="https://natsurainko.github.io/beehive.framework/rendering/schema" elementFormDefault="qualified" attributeFormDefault="unqualified" version="1.0">
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema
+        xmlns:xs="http://www.w3.org/2001/XMLSchema"
+        xmlns:tns="https://natsurainko.github.io/beehive.framework/rendering/schema"
+        xmlns="https://natsurainko.github.io/beehive.framework/rendering/schema"
+        targetNamespace="https://natsurainko.github.io/beehive.framework/rendering/schema"
+        elementFormDefault="qualified"
+        version="1.0">
     <xs:annotation>
         <xs:documentation>RenderPipeline / RenderPass DSL. XSD 1.0 structural validation; cross-document and graph rules require semantic validation. Collection order follows the object property order shown in the examples.</xs:documentation>
     </xs:annotation>
-    <xs:attributeGroup name="CSharpClassAttribute">
-        <xs:attribute name="Class" use="required">
-            <xs:simpleType>
-                <xs:restriction base="xs:token">
-                    <xs:minLength value="1"/>
-                </xs:restriction>
-            </xs:simpleType>
-        </xs:attribute>
-    </xs:attributeGroup>
-    <xs:simpleType name="XmlFileUri">
+
+    <!-- 1. Simple types: scalar values, lists and enumerations -->
+
+    <xs:simpleType name="NonEmptyTokenType">
+        <xs:restriction base="xs:token">
+            <xs:minLength value="1"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="XmlFileUriType">
         <xs:restriction base="xs:anyURI">
             <xs:minLength value="1"/>
             <xs:pattern value=".*\.xml"/>
         </xs:restriction>
     </xs:simpleType>
-    <xs:simpleType name="FloatList">
+
+    <xs:simpleType name="FloatListType">
         <xs:list itemType="xs:float"/>
     </xs:simpleType>
+
     <xs:simpleType name="ClearColorType">
-        <xs:restriction base="FloatList">
+        <xs:restriction base="tns:FloatListType">
             <xs:length value="4"/>
         </xs:restriction>
     </xs:simpleType>
+
     <xs:simpleType name="ClearDepthType">
         <xs:restriction base="xs:float">
             <xs:minInclusive value="0"/>
             <xs:maxInclusive value="1"/>
         </xs:restriction>
     </xs:simpleType>
+
     <xs:simpleType name="ClearStencilType">
         <xs:restriction base="xs:unsignedByte"/>
     </xs:simpleType>
-    <xs:simpleType name="TextureFormat">
+
+    <xs:simpleType name="TextureFormatType">
         <xs:restriction base="xs:string">
             <xs:enumeration value="R8G8B8A8_UNorm"/>
             <xs:enumeration value="R16G16B16A16_Float"/>
@@ -47,57 +58,121 @@
             <xs:enumeration value="D24_UNorm_S8_UInt"/>
         </xs:restriction>
     </xs:simpleType>
-    <xs:simpleType name="RenderPassKind">
+
+    <xs:simpleType name="RenderPassKindType">
         <xs:restriction base="xs:token">
             <xs:enumeration value="Common"/>
             <xs:enumeration value="Graphics"/>
             <xs:enumeration value="Compute"/>
         </xs:restriction>
     </xs:simpleType>
-    <xs:simpleType name="ResizeMode">
+
+    <xs:simpleType name="ResizeModeType">
         <xs:restriction base="xs:token">
             <xs:enumeration value="ResizeToFrame"/>
             <xs:enumeration value="NoResize"/>
         </xs:restriction>
     </xs:simpleType>
-    <xs:simpleType name="UavAccess">
+
+    <xs:simpleType name="UavAccessType">
         <xs:restriction base="xs:token">
             <xs:enumeration value="Read"/>
             <xs:enumeration value="Write"/>
             <xs:enumeration value="ReadWrite"/>
         </xs:restriction>
     </xs:simpleType>
-    <xs:simpleType name="NonEmptyToken">
-        <xs:restriction base="xs:token">
-            <xs:minLength value="1"/>
-        </xs:restriction>
-    </xs:simpleType>
+
+    <!-- 2. Reusable attribute groups -->
+
+    <xs:attributeGroup name="CSharpClassAttributes">
+        <xs:attribute name="Class" use="required">
+            <xs:simpleType>
+                <xs:restriction base="xs:token">
+                    <xs:minLength value="1"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+    </xs:attributeGroup>
+
+    <xs:attributeGroup name="ShaderAttributes">
+        <xs:attribute name="Source" type="tns:NonEmptyTokenType" use="required"/>
+        <xs:attribute name="EntryPoint" type="xs:NCName" use="required"/>
+    </xs:attributeGroup>
+
+    <!-- 3. Reusable element groups -->
+
+    <xs:group name="NonBackBufferParameterElements">
+        <xs:choice>
+            <xs:element name="Texture2D" type="tns:ParameterType"/>
+            <xs:element name="ConstantBuffer" type="tns:ConstantBufferParameterType"/>
+            <xs:element name="StructuredBuffer" type="tns:StructuredBufferParameterType"/>
+        </xs:choice>
+    </xs:group>
+
+    <xs:group name="ShaderBindingElements">
+        <xs:choice>
+            <xs:element name="ShaderResourceBinding" type="tns:ShaderBindingType"/>
+            <xs:element name="ConstantBufferBinding" type="tns:ShaderBindingType"/>
+            <xs:element name="UnorderedAccessBinding" type="tns:UnorderedAccessBindingType"/>
+        </xs:choice>
+    </xs:group>
+
+    <!-- 4. Resource declaration types -->
+
     <xs:complexType name="BackBufferResourceType">
         <xs:attribute name="Id" type="xs:NCName" use="required"/>
     </xs:complexType>
+
     <xs:complexType name="Texture2DResourceType">
         <xs:attribute name="Id" type="xs:NCName" use="required"/>
-        <xs:attribute name="Format" type="tns:TextureFormat" use="required"/>
-        <xs:attribute name="ResizeMode" type="tns:ResizeMode" default="ResizeToFrame"/>
+        <xs:attribute name="Format" type="tns:TextureFormatType" use="required"/>
+        <xs:attribute name="ResizeMode" type="tns:ResizeModeType" default="ResizeToFrame"/>
         <xs:attribute name="Width" type="xs:positiveInteger"/>
         <xs:attribute name="Height" type="xs:positiveInteger"/>
         <xs:attribute name="OptimizeClearColor" type="tns:ClearColorType"/>
         <xs:attribute name="OptimizeClearDepth" type="tns:ClearDepthType"/>
         <xs:attribute name="OptimizeClearStencil" type="tns:ClearStencilType"/>
     </xs:complexType>
+
+    <xs:complexType name="ConstantBufferResourceType">
+        <xs:attribute name="Id" type="xs:NCName" use="required"/>
+        <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+    </xs:complexType>
+
+    <xs:complexType name="StructuredBufferResourceType">
+        <xs:attribute name="Id" type="xs:NCName" use="required"/>
+        <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+    </xs:complexType>
+
+    <!-- 5. Pass parameter and output types -->
+
     <xs:complexType name="ParameterType">
         <xs:attribute name="Name" type="xs:NCName" use="required"/>
     </xs:complexType>
-    <xs:group name="NonBackBufferParameters">
-        <xs:choice>
-            <xs:element name="Texture2D" type="tns:ParameterType"/>
-            <xs:element name="ConstantBuffer" type="tns:ParameterType"/>
-        </xs:choice>
-    </xs:group>
+
+    <xs:complexType name="ConstantBufferParameterType">
+        <xs:complexContent>
+            <xs:extension base="tns:ParameterType">
+                <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:complexType name="StructuredBufferParameterType">
+        <xs:complexContent>
+            <xs:extension base="tns:ParameterType">
+                <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
     <xs:complexType name="OutputType">
         <xs:attribute name="Name" type="xs:NCName" use="required"/>
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
     </xs:complexType>
+
+    <!-- 6. Pipeline binding and dependency types -->
+
     <xs:complexType name="SourceReferenceType">
         <xs:annotation>
             <xs:documentation>Exactly one source: Resource, or SourcePass together with Output. Enforced by semantic validator because XSD 1.0 cannot express attribute co-occurrence.</xs:documentation>
@@ -106,6 +181,7 @@
         <xs:attribute name="SourcePass" type="xs:NCName"/>
         <xs:attribute name="Output" type="xs:NCName"/>
     </xs:complexType>
+
     <xs:complexType name="ResourceBindingType">
         <xs:complexContent>
             <xs:extension base="tns:SourceReferenceType">
@@ -113,6 +189,7 @@
             </xs:extension>
         </xs:complexContent>
     </xs:complexType>
+
     <xs:complexType name="PassDependencyType">
         <xs:attribute name="Pass" type="xs:NCName" use="required">
             <xs:annotation>
@@ -122,80 +199,83 @@
             </xs:annotation>
         </xs:attribute>
     </xs:complexType>
+
+    <!-- 7. Shader binding and stage types -->
+
     <xs:complexType name="ShaderBindingType">
         <xs:attribute name="Name" type="xs:NCName" use="required"/>
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
     </xs:complexType>
+
     <xs:complexType name="UnorderedAccessBindingType">
         <xs:complexContent>
             <xs:extension base="tns:ShaderBindingType">
-                <xs:attribute name="Access" type="tns:UavAccess" default="ReadWrite"/>
+                <xs:attribute name="Access" type="tns:UavAccessType" default="ReadWrite"/>
             </xs:extension>
         </xs:complexContent>
     </xs:complexType>
+
     <xs:complexType name="VertexShaderType">
         <xs:sequence>
             <xs:element name="VertexShader.Bindings" minOccurs="0">
                 <xs:complexType>
-                    <xs:choice minOccurs="1" maxOccurs="unbounded">
-                        <xs:element name="ShaderResourceBinding" type="tns:ShaderBindingType"/>
-                        <xs:element name="ConstantBufferBinding" type="tns:ShaderBindingType"/>
-                        <xs:element name="UnorderedAccessBinding" type="tns:UnorderedAccessBindingType"/>
-                    </xs:choice>
+                    <xs:group ref="tns:ShaderBindingElements" minOccurs="1" maxOccurs="unbounded"/>
                 </xs:complexType>
             </xs:element>
         </xs:sequence>
-        <xs:attribute name="Source" type="tns:NonEmptyToken" use="required"/>
-        <xs:attribute name="EntryPoint" type="xs:NCName" use="required"/>
+        <xs:attributeGroup ref="tns:ShaderAttributes"/>
     </xs:complexType>
+
     <xs:complexType name="PixelShaderType">
         <xs:sequence>
             <xs:element name="PixelShader.Bindings" minOccurs="0">
                 <xs:complexType>
-                    <xs:choice minOccurs="1" maxOccurs="unbounded">
-                        <xs:element name="ShaderResourceBinding" type="tns:ShaderBindingType"/>
-                        <xs:element name="ConstantBufferBinding" type="tns:ShaderBindingType"/>
-                        <xs:element name="UnorderedAccessBinding" type="tns:UnorderedAccessBindingType"/>
-                    </xs:choice>
+                    <xs:group ref="tns:ShaderBindingElements" minOccurs="1" maxOccurs="unbounded"/>
                 </xs:complexType>
             </xs:element>
         </xs:sequence>
-        <xs:attribute name="Source" type="tns:NonEmptyToken" use="required"/>
-        <xs:attribute name="EntryPoint" type="xs:NCName" use="required"/>
+        <xs:attributeGroup ref="tns:ShaderAttributes"/>
     </xs:complexType>
+
     <xs:complexType name="ComputeShaderType">
         <xs:sequence>
             <xs:element name="ComputeShader.Bindings" minOccurs="0">
                 <xs:complexType>
-                    <xs:choice minOccurs="1" maxOccurs="unbounded">
-                        <xs:element name="ShaderResourceBinding" type="tns:ShaderBindingType"/>
-                        <xs:element name="ConstantBufferBinding" type="tns:ShaderBindingType"/>
-                        <xs:element name="UnorderedAccessBinding" type="tns:UnorderedAccessBindingType"/>
-                    </xs:choice>
+                    <xs:group ref="tns:ShaderBindingElements" minOccurs="1" maxOccurs="unbounded"/>
                 </xs:complexType>
             </xs:element>
         </xs:sequence>
-        <xs:attribute name="Source" type="tns:NonEmptyToken" use="required"/>
-        <xs:attribute name="EntryPoint" type="xs:NCName" use="required"/>
+        <xs:attributeGroup ref="tns:ShaderAttributes"/>
     </xs:complexType>
+
+    <!-- 8. Render target types -->
+
     <xs:complexType name="ColorTargetType">
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
         <xs:attribute name="ClearColor" type="tns:ClearColorType"/>
     </xs:complexType>
+
     <xs:complexType name="DepthStencilTargetType">
         <xs:attribute name="Resource" type="xs:NCName" use="required"/>
         <xs:attribute name="ClearDepth" type="tns:ClearDepthType"/>
         <xs:attribute name="ClearStencil" type="tns:ClearStencilType"/>
     </xs:complexType>
+
+    <!-- 9. RenderPipeline document and identity constraints -->
+
     <xs:element name="RenderPipeline">
         <xs:complexType>
             <xs:sequence>
+                <!-- Required collection: exactly one BackBuffer first, then zero or more other resources. -->
                 <xs:element name="RenderPipeline.Resources">
                     <xs:complexType>
                         <xs:sequence>
                             <xs:element name="BackBuffer" type="tns:BackBufferResourceType"/>
-                            <xs:element name="Texture2D" type="tns:Texture2DResourceType"
-                                        minOccurs="0" maxOccurs="unbounded"/>
+                            <xs:choice minOccurs="0" maxOccurs="unbounded">
+                                <xs:element name="Texture2D" type="tns:Texture2DResourceType"/>
+                                <xs:element name="ConstantBuffer" type="tns:ConstantBufferResourceType"/>
+                                <xs:element name="StructuredBuffer" type="tns:StructuredBufferResourceType"/>
+                            </xs:choice>
                         </xs:sequence>
                     </xs:complexType>
                 </xs:element>
@@ -230,7 +310,7 @@
                                         </xs:element>
                                     </xs:sequence>
                                     <xs:attribute name="Id" type="xs:NCName" use="required"/>
-                                    <xs:attribute name="Definition" type="tns:XmlFileUri" use="required"/>
+                                    <xs:attribute name="Definition" type="tns:XmlFileUriType" use="required"/>
                                 </xs:complexType>
                                 <xs:unique name="UniqueInstanceParameterBinding">
                                     <xs:selector xpath="tns:RenderPass.Bindings/tns:ResourceBinding"/>
@@ -250,7 +330,7 @@
                     </xs:complexType>
                 </xs:element>
             </xs:sequence>
-            <xs:attributeGroup ref="tns:CSharpClassAttribute"/>
+            <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
         </xs:complexType>
         <xs:key name="PipelineResourceKey">
             <xs:selector xpath="tns:RenderPipeline.Resources/*"/>
@@ -281,33 +361,40 @@
             <xs:field xpath="@Pass"/>
         </xs:keyref>
     </xs:element>
+
+    <!-- 10. RenderPass document and identity constraints -->
+
     <xs:element name="RenderPass">
         <xs:complexType>
             <xs:sequence>
+                <!-- If present, nonempty; at most one BackBuffer, at any position. -->
                 <xs:element name="RenderPass.Parameters" minOccurs="0">
                     <xs:complexType>
                         <xs:choice>
                             <xs:sequence>
                                 <xs:element name="BackBuffer" type="tns:ParameterType"/>
-                                <xs:group ref="tns:NonBackBufferParameters" minOccurs="0" maxOccurs="unbounded"/>
+                                <xs:group ref="tns:NonBackBufferParameterElements" minOccurs="0" maxOccurs="unbounded"/>
                             </xs:sequence>
                             <xs:sequence>
-                                <xs:group ref="tns:NonBackBufferParameters" maxOccurs="unbounded"/>
+                                <xs:group ref="tns:NonBackBufferParameterElements" maxOccurs="unbounded"/>
                                 <xs:sequence minOccurs="0">
                                     <xs:element name="BackBuffer" type="tns:ParameterType"/>
-                                    <xs:group ref="tns:NonBackBufferParameters" minOccurs="0" maxOccurs="unbounded"/>
+                                    <xs:group ref="tns:NonBackBufferParameterElements" minOccurs="0" maxOccurs="unbounded"/>
                                 </xs:sequence>
                             </xs:sequence>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
+                <!-- Local resources exclude BackBuffer and ConstantBuffer. -->
                 <xs:element name="RenderPass.Resources" minOccurs="0">
                     <xs:complexType>
                         <xs:choice minOccurs="1" maxOccurs="unbounded">
                             <xs:element name="Texture2D" type="tns:Texture2DResourceType"/>
+<!--                            <xs:element name="StructuredBuffer" type="tns:StructuredBufferResourceType"/>-->
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
+                <!-- VertexShader with optional PixelShader, standalone PixelShader, or ComputeShader. -->
                 <xs:element name="RenderPass.Shaders" minOccurs="0">
                     <xs:complexType>
                         <xs:choice minOccurs="1" maxOccurs="1">
@@ -340,49 +427,56 @@
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
+                <!-- If present, nonempty; at most one DepthStencilTarget, at any position. -->
                 <xs:element name="RenderPass.Targets" minOccurs="0">
                     <xs:complexType>
                         <xs:choice>
                             <xs:sequence>
                                 <xs:element name="DepthStencilTarget" type="tns:DepthStencilTargetType"/>
-                                <xs:element name="ColorTarget" type="tns:ColorTargetType"
-                                            minOccurs="0" maxOccurs="unbounded"/>
+                                <xs:element name="ColorTarget" type="tns:ColorTargetType" minOccurs="0" maxOccurs="unbounded"/>
                             </xs:sequence>
                             <xs:sequence>
-                                <xs:element name="ColorTarget" type="tns:ColorTargetType"
-                                            maxOccurs="unbounded"/>
+                                <xs:element name="ColorTarget" type="tns:ColorTargetType" maxOccurs="unbounded"/>
                                 <xs:sequence minOccurs="0">
                                     <xs:element name="DepthStencilTarget" type="tns:DepthStencilTargetType"/>
-                                    <xs:element name="ColorTarget" type="tns:ColorTargetType"
-                                                minOccurs="0" maxOccurs="unbounded"/>
+                                    <xs:element name="ColorTarget" type="tns:ColorTargetType" minOccurs="0" maxOccurs="unbounded"/>
                                 </xs:sequence>
                             </xs:sequence>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
+                <!-- ConstantBuffer is not an output; exportable references are checked below. -->
                 <xs:element name="RenderPass.Outputs" minOccurs="0">
                     <xs:complexType>
                         <xs:choice minOccurs="1" maxOccurs="unbounded">
                             <xs:element name="Texture2D" type="tns:OutputType"/>
                             <xs:element name="BackBuffer" type="tns:OutputType"/>
-                            <xs:element name="ConstantBuffer" type="tns:OutputType"/>
+                            <xs:element name="StructuredBuffer" type="tns:OutputType"/>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
             </xs:sequence>
-            <xs:attributeGroup ref="tns:CSharpClassAttribute"/>
-            <xs:attribute name="Type" type="tns:RenderPassKind" default="Common"/>
+            <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+            <xs:attribute name="Type" type="tns:RenderPassKindType" default="Common"/>
         </xs:complexType>
         <xs:key name="PassResourceKey">
             <xs:selector xpath="tns:RenderPass.Parameters/*|tns:RenderPass.Resources/*"/>
+            <xs:field xpath="@Name|@Id"/>
+        </xs:key>
+        <xs:key name="PassExportableResourceKey">
+            <xs:selector xpath="tns:RenderPass.Parameters/tns:Texture2D|tns:RenderPass.Parameters/tns:BackBuffer|tns:RenderPass.Parameters/tns:StructuredBuffer|tns:RenderPass.Resources/*"/>
             <xs:field xpath="@Name|@Id"/>
         </xs:key>
         <xs:key name="PassOutputKey">
             <xs:selector xpath="tns:RenderPass.Outputs/*"/>
             <xs:field xpath="@Name"/>
         </xs:key>
+        <xs:keyref name="PassOutputResourceReference" refer="tns:PassExportableResourceKey">
+            <xs:selector xpath="tns:RenderPass.Outputs/*"/>
+            <xs:field xpath="@Resource"/>
+        </xs:keyref>
         <xs:keyref name="PassResourceReference" refer="tns:PassResourceKey">
-            <xs:selector xpath="tns:RenderPass.Targets/*|tns:RenderPass.Outputs/*|tns:RenderPass.Shaders/tns:VertexShader/tns:VertexShader.Bindings/*|tns:RenderPass.Shaders/tns:PixelShader/tns:PixelShader.Bindings/*|tns:RenderPass.Shaders/tns:ComputeShader/tns:ComputeShader.Bindings/*"/>
+            <xs:selector xpath="tns:RenderPass.Targets/*|tns:RenderPass.Shaders/tns:VertexShader/tns:VertexShader.Bindings/*|tns:RenderPass.Shaders/tns:PixelShader/tns:PixelShader.Bindings/*|tns:RenderPass.Shaders/tns:ComputeShader/tns:ComputeShader.Bindings/*"/>
             <xs:field xpath="@Resource"/>
         </xs:keyref>
     </xs:element>

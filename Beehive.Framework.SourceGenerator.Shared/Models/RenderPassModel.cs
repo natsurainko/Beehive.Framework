@@ -32,14 +32,15 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
 
         public abstract RenderResourceType ResourceType { get; }
         
-        public static RenderParameterModel? TryParse(XmlFile xmlFile, XElement element)
+        public static RenderParameterModel? TryParse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
         {
             string name = element.MustAttribute("Name");
             return element.Name.LocalName switch
             {
                 "BackBuffer" => new BackBufferParameterModel(xmlFile, element) { Name = name },
                 "Texture2D" => new Texture2DParameterModel(xmlFile, element) { Name = name },
-                "ConstantBuffer" => new ConstantBufferParameterModel(xmlFile, element) { Name = name },
+                "ConstantBuffer" => ConstantBufferParameterModel.Parse(xmlFile, element, compilation, diagnostics),
+                "StructuredBuffer" => StructuredBufferParameterModel.Parse(xmlFile, element, compilation, diagnostics),
                 _ => null // Never Reach
             };
         }
@@ -58,6 +59,37 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
     public class ConstantBufferParameterModel(XmlFile xmlFile, XElement element) : RenderParameterModel(xmlFile, element)
     {
         public override RenderResourceType ResourceType => RenderResourceType.ConstantBuffer;
+        
+        public INamedTypeSymbol Class { get; set; } = null!;
+        
+        public static ConstantBufferParameterModel Parse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
+        {
+            return new ConstantBufferParameterModel(xmlFile, element)
+            {
+                Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
+                    .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
+                        element.Attribute("Class"), 
+                        element.MustAttribute("Class")))!
+            };
+        }
+    }
+    
+    public class StructuredBufferParameterModel(XmlFile xmlFile, XElement element) : RenderParameterModel(xmlFile, element)
+    {
+        public override RenderResourceType ResourceType => RenderResourceType.StructuredBuffer;
+        
+        public INamedTypeSymbol Class { get; set; } = null!;
+        
+        public static StructuredBufferParameterModel Parse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
+        {
+            return new StructuredBufferParameterModel(xmlFile, element)
+            {
+                Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
+                    .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
+                        element.Attribute("Class"), 
+                        element.MustAttribute("Class")))!
+            };
+        }
     }
     
     public class RenderOutputModel(XmlFile xmlFile, XElement element) : BaseXmlModel(xmlFile, element)
@@ -156,14 +188,14 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
         
         rootElement.IfElement(ns.Key("RenderPass.Parameters"))
             .Elements()
-            .Select(e => RenderParameterModel.TryParse(xmlFile, e))
+            .Select(e => RenderParameterModel.TryParse(xmlFile, e, compilation, diagnostics))
             .OfType<RenderParameterModel>()
             .ResultTo(r => model.Parameters = r
                 .ToImmutableDictionary(k => k.Name, v => v));
 
         rootElement.IfElement(ns.Key("RenderPass.Resources"))
             .Elements()
-            .Select(e => RenderResourceModel.TryParse(xmlFile, e, diagnostics))
+            .Select(e => RenderResourceModel.TryParse(xmlFile, e, compilation, diagnostics))
             .OfType<RenderResourceModel>()
             .ResultTo(r => model.Resources = r
                 .ToImmutableDictionary(k => k.Id, v => v));

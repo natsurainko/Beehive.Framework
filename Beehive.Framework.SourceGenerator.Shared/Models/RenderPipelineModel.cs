@@ -152,7 +152,7 @@ public class RenderPipelineModel(XmlFile xmlFile, XElement element) : BaseXmlMod
 
         model.Resources = rootElement.MustElement(ns.Key("RenderPipeline.Resources"))
             .Elements()
-            .Select(e => RenderResourceModel.TryParse(xmlFile, e, diagnostics))
+            .Select(e => RenderResourceModel.TryParse(xmlFile, e, compilation, diagnostics))
             .OfType<RenderResourceModel>()
             .ToImmutableDictionary(kvp => kvp.Id, kvp => kvp);
         

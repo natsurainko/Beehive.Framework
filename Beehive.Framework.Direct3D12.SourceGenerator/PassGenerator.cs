@@ -28,18 +28,8 @@ public class PassGenerator : IIncrementalGenerator
         {
             (XmlFile xmlFile, Compilation compilation) = data;
             
-            if (xmlFile.Exception is not null)
-            {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
-                        XmlDiagnostics.XmlParseFailed,
-                        XmlHelper.CreateLocation(xmlFile.Path, xmlFile.Text, xmlFile.Exception!),
-                        xmlFile.Exception!.Message));
-                
-                return;
-            }
-
-            if (!RenderPassModel.TryParse(xmlFile, compilation, context, out var passModel)) return;
+            if (xmlFile.Exception is not null) return;
+            if (!RenderPassModel.TryParse(xmlFile, compilation, null, out var passModel)) return;
             
             context.AddSource(
                 hintName: $"{passModel!.Class.ToDisplayString()}.D3D12.g.cs",
