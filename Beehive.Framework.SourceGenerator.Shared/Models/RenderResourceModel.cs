@@ -118,6 +118,7 @@ public class ConstantBufferModel(XmlFile xmlFile, XElement element) : RenderReso
     {
         return new ConstantBufferModel(xmlFile, element)
         {
+            Id = element.MustAttribute("Id"),
             Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
                 .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
                     element.Attribute("Class"), 
@@ -136,6 +137,7 @@ public class StructuredBufferModel(XmlFile xmlFile, XElement element) : RenderRe
     {
         return new StructuredBufferModel(xmlFile, element)
         {
+            Id = element.MustAttribute("Id"),
             Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
                 .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
                     element.Attribute("Class"), 

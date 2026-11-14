@@ -1,4 +1,5 @@
-﻿using Beehive.Framework.Rendering;
+﻿using System.Numerics;
+using Beehive.Framework.Rendering;
 using Beehive.Framework.Generating.Rendering;
 using Beehive.Framework.Runtime;
 using Silk.NET.Maths;

@@ -45,6 +45,7 @@ public static class PipelineEmitter
                 UsingDirective(ParseName("Beehive.Framework.Hosting")),
                 UsingDirective(ParseName("Beehive.Framework.Runtime")),
                 UsingDirective(ParseName("Beehive.Framework.Rendering")),
+                UsingDirective(ParseName("Beehive.Framework.Direct3D12.Rendering.Buffers")),
                 UsingDirective(ParseName("Microsoft.Extensions.DependencyInjection")),
                 UsingDirective(ParseName("Microsoft.Extensions.DependencyInjection.Extensions")),
                 UsingDirective(ParseName("Silk.NET.Direct3D12"))
@@ -142,8 +143,28 @@ public static class PipelineEmitter
         if (!sorted || !valid || topologicalSort.IsEmpty) return [.. members];
 
         members.AddRange(PassProperties(topologicalSort, compilation, out var updatablePassModels));
-        if (!updatablePassModels.IsEmpty) members.Add(UpdateOverrideMethod(updatablePassModels));
+
+        ImmutableArray<RenderResourceModel> resizableResources = [];
+        ImmutableArray<RenderResourceModel> uploadableResources = [];
+        ImmutableArray<RenderResourceModel> disposalResources = [];
+        if (!pipelineModel.Resources.IsEmpty)
+        {
+            members.AddRange(ResourceProperties(pipelineModel, 
+                out resizableResources,
+                out uploadableResources,
+                out disposalResources));
+            members.Add(InitializeResourcesOverrideMethod(pipelineModel, topologicalSort));
+        }
+        
+        if (!updatablePassModels.IsEmpty) 
+            members.Add(UpdateOverrideMethod(updatablePassModels));
+        if (!uploadableResources.IsEmpty)
+            members.Add(UploadResourcesMethod(uploadableResources));
+        
         members.Add(ExecutePassesOverrideMethod(topologicalSort));
+        
+        if (!disposalResources.IsEmpty)
+            members.Add(DisposeResourcesOverrideMethod(disposalResources));
         
         return [.. members];
     }
@@ -151,8 +172,8 @@ public static class PipelineEmitter
     private static PropertyDeclarationSyntax[] PassProperties(ImmutableArray<RenderPassNode> passNodes, Compilation compilation,
         out ImmutableArray<RenderPipelineModel.RenderPassReferenceModel> updatablePassModels)
     {
-        var updatablePasses = new List<RenderPipelineModel.RenderPassReferenceModel>();
-        var propertyDeclarations = new List<PropertyDeclarationSyntax>();
+        List<RenderPipelineModel.RenderPassReferenceModel> updatablePasses = [];
+        List<PropertyDeclarationSyntax> propertyDeclarations = [];
         var updateInterface = compilation.GetTypeByMetadataName("Beehive.Framework.Runtime.IGameUpdate");
         
         foreach (var passNode in passNodes)
@@ -191,6 +212,85 @@ public static class PipelineEmitter
         return PropertyPublicGetOnly(passReferenceModel.Id, propertyType, initializer);
     }
 
+    private static PropertyDeclarationSyntax[] ResourceProperties(RenderPipelineModel pipelineModel,
+        out ImmutableArray<RenderResourceModel> pipelineResizableResources,
+        out ImmutableArray<RenderResourceModel> pipelineUploadableResources,
+        out ImmutableArray<RenderResourceModel> pipelineDisposalResources)
+    {
+        List<PropertyDeclarationSyntax> properties = [];
+        List<RenderResourceModel> resizableResources = [];
+        List<RenderResourceModel> uploadableResources = [];
+        List<RenderResourceModel> disposalResources = [];
+        
+        foreach (var resourceModel in pipelineModel.Resources.Values)
+        {
+            if (resourceModel is ConstantBufferModel constantBufferModel)
+            {
+                uploadableResources.Add(constantBufferModel);
+                disposalResources.Add(constantBufferModel);
+                string typeFullName = constantBufferModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                
+                properties.Add(
+                    PropertyDeclaration(
+                            ParseTypeName($"D3D12ConstantBuffer<{typeFullName}.D3D12.ConstantBufferWrapper, {typeFullName}.Layout>"),
+                            constantBufferModel.Id)
+                        .AddModifiers(Token(SyntaxKind.PublicKeyword))
+                        .WithAccessorList(AccessorList(List([
+                            AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
+                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
+                            AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
+                                .AddModifiers(Token(SyntaxKind.PrivateKeyword))
+                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
+                        ])))
+                );
+            }
+        }
+        
+        pipelineResizableResources = [.. resizableResources];
+        pipelineUploadableResources = [.. uploadableResources];
+        pipelineDisposalResources = [.. disposalResources];
+        return [.. properties];
+    }
+
+    private static MethodDeclarationSyntax InitializeResourcesOverrideMethod(RenderPipelineModel pipelineModel,
+        ImmutableArray<RenderPassNode> passNodes)
+    {
+        List<StatementSyntax> statements = [];
+
+        foreach (var resourceModel in pipelineModel.Resources.Values)
+        {
+            if (resourceModel is ConstantBufferModel constantBufferModel)
+            {
+                statements.Add(ParseStatement($"{constantBufferModel.Id} = new((ID3D12Device*)_device, _frameCount);"));
+            }
+        }
+
+        foreach (var passNode in passNodes)
+        {
+            foreach (var bindingModel in passNode.Pass.Bindings.Values)
+            {
+                if (bindingModel.Resource != null)
+                {
+                    if (!pipelineModel.Resources.TryGetValue(bindingModel.Resource, out var resourceModel)) continue;
+                    if (resourceModel is BackBufferModel) continue;
+                    
+                    statements.Add(ParseStatement($"{passNode.Id}.{bindingModel.Name} = {resourceModel.Id};"));
+                    continue;
+                }
+                
+                statements.Add(ParseStatement($"{passNode.Id}.{bindingModel.Name} = {bindingModel.SourcePass}.{bindingModel.Output};"));
+            }
+        }
+        
+        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "InitializeResources")
+            .AddModifiers(
+                Token(SyntaxKind.ProtectedKeyword),
+                Token(SyntaxKind.UnsafeKeyword),
+                Token(SyntaxKind.OverrideKeyword)
+            )
+            .WithBody(Block(statements));
+    }
+
     private static MethodDeclarationSyntax UpdateOverrideMethod(ImmutableArray<RenderPipelineModel.RenderPassReferenceModel> updatablePassModels)
     {
         var gameUpdateTimeParameter = Parameter(Identifier("gameUpdateTime"))
@@ -227,6 +327,33 @@ public static class PipelineEmitter
             .WithBody(Block(statements));
     }
 
+    private static MethodDeclarationSyntax UploadResourcesMethod(ImmutableArray<RenderResourceModel> uploadableResources)
+    {
+        List<StatementSyntax> statements = [];
+
+        foreach (var resourceModel in uploadableResources)
+        {
+            if (resourceModel is ConstantBufferModel)
+                statements.Add(ParseStatement($"{resourceModel.Id}.Upload(frameIndex);"));
+        }
+        
+        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "UploadResources")
+            .AddModifiers(
+                Token(SyntaxKind.ProtectedKeyword),
+                Token(SyntaxKind.UnsafeKeyword),
+                Token(SyntaxKind.OverrideKeyword)
+            )
+            .WithParameterList(ParameterList(
+                SeparatedList( [
+                    Parameter(Identifier("commandList"))
+                        .WithType(IdentifierName("ID3D12GraphicsCommandList5*")),
+                    Parameter(Identifier("frameIndex"))
+                        .WithType(IdentifierName("uint"))
+                ])
+            ))
+            .WithBody(Block(statements));
+    }
+    
     private static MethodDeclarationSyntax ExecutePassesOverrideMethod(ImmutableArray<RenderPassNode> passNodes)
     {
         List<StatementSyntax> statements = [ ParseStatement("var backBufferHandle = _swapChainDescriptors[frameIndex].CpuHandle;") ];
@@ -284,5 +411,18 @@ public static class PipelineEmitter
                 ])
             ))
             .WithBody(Block(statements));
+    }
+    
+    private static MethodDeclarationSyntax DisposeResourcesOverrideMethod(ImmutableArray<RenderResourceModel> disposalResources)
+    {
+        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "DisposeResources")
+            .AddModifiers(
+                Token(SyntaxKind.ProtectedKeyword),
+                Token(SyntaxKind.UnsafeKeyword),
+                Token(SyntaxKind.OverrideKeyword)
+            )
+            .WithBody(Block(
+                disposalResources.Select(resourceModel => ParseStatement($"{resourceModel.Id}.Dispose();"))
+            ));
     }
 }

@@ -59,8 +59,7 @@ public static class SyntaxHelper
             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
     }
     
-    public static PropertyDeclarationSyntax PropertyPublicExpressionBody(
-        string name, TypeSyntax type, ExpressionSyntax expression)
+    public static PropertyDeclarationSyntax PropertyPublicExpressionBody(string name, TypeSyntax type, ExpressionSyntax expression)
     {
         return PropertyDeclaration(type, name)
             .AddModifiers(Token(SyntaxKind.PublicKeyword))
@@ -68,17 +67,32 @@ public static class SyntaxHelper
             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
     }
     
-    public static PropertyDeclarationSyntax PropertyPublicGetOnly(
-        string name, TypeSyntax type, ExpressionSyntax initializer)
+    public static PropertyDeclarationSyntax PropertyPublicGetOnly(string name, TypeSyntax type, ExpressionSyntax? initializer = null)
     {
         var getter = AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
 
+        var property = PropertyDeclaration(type, name)
+            .AddModifiers(Token(SyntaxKind.PublicKeyword))
+            .WithAccessorList(AccessorList(SingletonList(getter)));
+
+        if (initializer != null)
+            property = property.WithInitializer(EqualsValueClause(initializer))
+                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
+        
+        return property;
+    }
+    
+    public static PropertyDeclarationSyntax PropertyPublicGetSet(string name, TypeSyntax type)
+    {
+        var getter = AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
+            .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
+        var setter = AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
+            .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
+
         return PropertyDeclaration(type, name)
             .AddModifiers(Token(SyntaxKind.PublicKeyword))
-            .WithAccessorList(AccessorList(SingletonList(getter)))
-            .WithInitializer(EqualsValueClause(initializer))
-            .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
+            .WithAccessorList(AccessorList(List([getter, setter])));
     }
     
     public static FieldDeclarationSyntax FieldPublicConstantUInt(string name, uint value)

@@ -4,6 +4,7 @@
             Type="Graphics">
     <RenderPass.Parameters>
         <BackBuffer Name="BackBuffer"/>
+        <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.FrameConstants"/>
     </RenderPass.Parameters>
     
     <RenderPass.Targets>

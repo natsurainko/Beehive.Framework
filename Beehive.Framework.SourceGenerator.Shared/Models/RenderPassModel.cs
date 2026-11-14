@@ -34,11 +34,10 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
         
         public static RenderParameterModel? TryParse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
         {
-            string name = element.MustAttribute("Name");
             return element.Name.LocalName switch
             {
-                "BackBuffer" => new BackBufferParameterModel(xmlFile, element) { Name = name },
-                "Texture2D" => new Texture2DParameterModel(xmlFile, element) { Name = name },
+                "BackBuffer" => new BackBufferParameterModel(xmlFile, element) { Name = element.MustAttribute("Name") },
+                "Texture2D" => new Texture2DParameterModel(xmlFile, element) { Name = element.MustAttribute("Name") },
                 "ConstantBuffer" => ConstantBufferParameterModel.Parse(xmlFile, element, compilation, diagnostics),
                 "StructuredBuffer" => StructuredBufferParameterModel.Parse(xmlFile, element, compilation, diagnostics),
                 _ => null // Never Reach
@@ -66,6 +65,7 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
         {
             return new ConstantBufferParameterModel(xmlFile, element)
             {
+                Name = element.MustAttribute("Name"),
                 Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
                     .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
                         element.Attribute("Class"), 
@@ -84,6 +84,7 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
         {
             return new StructuredBufferParameterModel(xmlFile, element)
             {
+                Name = element.MustAttribute("Name"),
                 Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
                     .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
                         element.Attribute("Class"), 

@@ -131,6 +131,6 @@ public static class HlslLayoutEmitter
         FieldTypeKind.Vector3   => "float3",
         FieldTypeKind.Vector4   => "float4",
         FieldTypeKind.Matrix4x4 => "float4x4",
-        _                       => field.LayoutTypeName!.Replace('.', '_') + "_Layout"
+        _                       => field.LayoutTypeName!.Split('.').Last()
     };
 }

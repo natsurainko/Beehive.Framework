@@ -10,11 +10,23 @@ public static class PassEmitter
     {
         List<MemberDeclarationSyntax> commonMembers = [];
         
+        if (passModel.Parameters.Count > 0)
+        {
+            foreach (var parameterModel in passModel.Parameters.Values)
+            {
+                if (parameterModel is RenderPassModel.ConstantBufferParameterModel constantBufferParameterModel)
+                    commonMembers.Add(ConstantBufferProperty(constantBufferParameterModel));
+            }
+        }
+        
         if (passModel.Targets.Length > 0)
             commonMembers.Add(TargetConstantFields(passModel));
 
         return PartialDeclarationForSymbol(passModel.Class, c => c
-            .AddMembers([..commonMembers])
+            .AddMembers([..commonMembers]), c => c
+            .AddUsings(
+                UsingDirective(ParseName("Beehive.Framework.Rendering.Buffers"))
+            )
         );
     }
     
@@ -29,4 +41,10 @@ public static class PassEmitter
                 passModel.Targets.Select(targetModel => FieldPublicConstantUInt(targetModel.Resource, slot++))
             ]);
     }
+
+    private static PropertyDeclarationSyntax ConstantBufferProperty(RenderPassModel.ConstantBufferParameterModel parameterModel) 
+        => PropertyPublicGetSet(
+            parameterModel.Name,
+            ParseTypeName($"IConstantBuffer<{parameterModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>"));
+
 }

@@ -100,6 +100,7 @@ public unsafe partial class D3D12RenderPipeline
     {
         uint frameIndex = _swapChain.GetCurrentFrameIndex();
         _context.BeginCommand(frameIndex, out var cmd);
+        UploadResources(cmd, frameIndex);
 
         fixed (ResourceBarrier* barrierPtr = _swapChainBarriers[frameIndex])
         {
@@ -114,7 +115,7 @@ public unsafe partial class D3D12RenderPipeline
 
     protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
     
-    // protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
+    protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
 }
 
 public unsafe partial class D3D12RenderPipeline
