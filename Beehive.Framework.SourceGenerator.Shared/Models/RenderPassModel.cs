@@ -21,6 +21,8 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
     public ImmutableDictionary<string, RenderResourceModel> Resources { get; set; } = ImmutableDictionary<string, RenderResourceModel>.Empty;
     
     public ImmutableArray<RenderShaderModel> Shaders { get; set; } = ImmutableArray<RenderShaderModel>.Empty;
+    
+    public INamedTypeSymbol? InputLayoutClass { get; set; }
 
     public ImmutableArray<RenderTargetModel> Targets { get; set; } = ImmutableArray<RenderTargetModel>.Empty;
     
@@ -200,6 +202,13 @@ public class RenderPassModel(XmlFile xmlFile, XElement element) : BaseXmlModel(x
             .OfType<RenderResourceModel>()
             .ResultTo(r => model.Resources = r
                 .ToImmutableDictionary(k => k.Id, v => v));
+
+        rootElement.IfElement(ns.Key("RenderPass.InputLayout"))
+            .Cast(e => e.MustAttribute("Class", compilation.GetTypeByMetadataName)
+                .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
+                    e.Attribute("Class"), 
+                    e.MustAttribute("Class")))!)
+            .ResultTo(t => model.InputLayoutClass = t);
         
         rootElement.IfElement(ns.Key("RenderPass.Shaders"))
             .Elements()

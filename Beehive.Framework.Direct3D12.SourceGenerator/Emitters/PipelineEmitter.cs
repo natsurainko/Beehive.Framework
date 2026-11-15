@@ -300,6 +300,9 @@ public static class PipelineEmitter
                 
                 statements.Add(ParseStatement($"{passNode.Id}.{bindingModel.Name} = {bindingModel.SourcePass}.{bindingModel.Output};"));
             }
+            
+            if (passNode.Pass.Definition.Type == RenderPassType.Graphics)
+                statements.Add(ParseStatement($"{passNode.Id}.InitializePipelineState(_device, _graphicsDevice.GetD3D12Api());"));
         }
         
         return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "InitializeResources")
@@ -313,38 +316,21 @@ public static class PipelineEmitter
 
     private static MethodDeclarationSyntax UpdateOverrideMethod(ImmutableArray<RenderPipelineModel.RenderPassReferenceModel> updatablePassModels)
     {
-        var gameUpdateTimeParameter = Parameter(Identifier("gameUpdateTime"))
-            .WithType(IdentifierName("GameUpdateTime"))
-            .AddModifiers(Token(SyntaxKind.InKeyword));
-
-        var statements = new List<StatementSyntax>();
-        
-        foreach (var passModel in updatablePassModels)
-        {
-            var argument = Argument(IdentifierName("gameUpdateTime"))
-                .WithRefKindKeyword(Token(SyntaxKind.InKeyword));
-
-            statements.Add(ExpressionStatement(
-                InvocationExpression(
-                    MemberAccessExpression(
-                        SyntaxKind.SimpleMemberAccessExpression,
-                        ParenthesizedExpression(
-                            CastExpression(IdentifierName("IGameUpdate"), IdentifierName(passModel.Id))
-                        ),
-                        IdentifierName("Update")
-                    ),
-                    ArgumentList(SingletonSeparatedList(argument))
-                )
-            ));
-        }
-        
         return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "Update")
             .AddModifiers(
                 Token(SyntaxKind.PublicKeyword),
                 Token(SyntaxKind.OverrideKeyword)
             )
-            .WithParameterList(ParameterList(SingletonSeparatedList(gameUpdateTimeParameter)))
-            .WithBody(Block(statements));
+            .WithParameterList(ParameterList(
+                SingletonSeparatedList(
+                    Parameter(Identifier("gameUpdateTime"))
+                        .WithType(IdentifierName("GameUpdateTime"))
+                        .AddModifiers(Token(SyntaxKind.InKeyword))
+                )
+            ))
+            .WithBody(Block(updatablePassModels.Select(passModel =>
+                ParseStatement($"((IGameUpdate){passModel.Id}).Update(in gameUpdateTime);"))
+            ));
     }
 
     private static MethodDeclarationSyntax UploadResourcesMethod(ImmutableArray<RenderResourceModel> uploadableResources)
@@ -387,35 +373,16 @@ public static class PipelineEmitter
                 passDefinition.Parameters.TryGetValue(target.Resource, out var parameter)
                 && parameter.ResourceType == RenderResourceType.BackBuffer);
 
-            List<ArgumentSyntax> prepareTargetsBeforeExecuteArguments = [ Argument(IdentifierName("_context")) ];
-            if (hasBackBufferTarget)
-                prepareTargetsBeforeExecuteArguments.Add(Argument(IdentifierName("backBufferHandle")));
+            statements.Add(hasBackBufferTarget
+                ? ParseStatement($"{passNode.Id}.PrepareTargetsBeforeExecute(commandList, _context, backBufferHandle);")
+                : ParseStatement($"{passNode.Id}.PrepareTargetsBeforeExecute(commandList, _context);"));
+
+            if (passDefinition.Type == RenderPassType.Graphics)
+            {
+                statements.Add(ParseStatement($"{passNode.Id}.PreparePipelineStateBeforeExecute(commandList);"));
+            }
             
-            statements.Add(ExpressionStatement(
-                InvocationExpression(
-                    MemberAccessExpression(
-                        SyntaxKind.SimpleMemberAccessExpression,
-                        IdentifierName(passNode.Id),
-                        IdentifierName("PrepareTargetsBeforeExecute")
-                    ),
-                    ArgumentList(SeparatedList(prepareTargetsBeforeExecuteArguments))
-                )
-            ));
-            
-            statements.Add(ExpressionStatement(
-                InvocationExpression(
-                    MemberAccessExpression(
-                        SyntaxKind.SimpleMemberAccessExpression,
-                        ParenthesizedExpression(
-                            CastExpression(IdentifierName("IRenderPass"), IdentifierName(passNode.Id))
-                        ),
-                        IdentifierName("Execute")
-                    ),
-                    ArgumentList(SingletonSeparatedList(
-                        Argument(IdentifierName("_context"))
-                    ))
-                )
-            ));
+            statements.Add(ParseStatement($"((IRenderPass){passNode.Id}).Execute(_context);"));
         }
         
         return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "ExecutePasses")

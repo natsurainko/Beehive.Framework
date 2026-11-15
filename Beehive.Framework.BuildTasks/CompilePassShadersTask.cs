@@ -26,8 +26,6 @@ public sealed class CompilePassShadersTask : Task
 
     public ITaskItem[] IncludeDirectories { get; set; } = Array.Empty<ITaskItem>();
 
-    public string ResourcePrefix { get; set; } = "Beehive.Shaders.";
-
     public string ShaderModel { get; set; } = "6_0";
 
     [Output]
@@ -71,7 +69,7 @@ public sealed class CompilePassShadersTask : Task
                 foreach (var shader in ReadShaders(xmlFile))
                 {
                     // Shared naming convention for the build task and generated accessors:
-                    // {ResourcePrefix}{XML Class}.{RenderShaderType}.dxil
+                    // {XML Class}.{RenderShaderType}.dxil
                     var name = $"{passClass}.{shader.Type}";
                     if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                         name.Contains("/") || name.Contains("\\"))
@@ -104,7 +102,7 @@ public sealed class CompilePassShadersTask : Task
                         outputPath);
                     
                     var item = new TaskItem(outputPath);
-                    item.SetMetadata("LogicalName", ResourcePrefix + name + ".dxil");
+                    item.SetMetadata("LogicalName", name + ".dxil");
                     item.SetMetadata("WithCulture", "false");
                     compiledShaders.Add(item);
                 }

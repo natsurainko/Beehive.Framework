@@ -169,6 +169,10 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
 
     public ID3D12Device10* GetDevice() => _device.Handle;
     
+    public D3D12 GetD3D12Api() => _d3d12Api;
+    
+    public DXGI GetDXGIApi() => _dxgiApi;
+    
     public void Dispose()
     {
         _device.Dispose();

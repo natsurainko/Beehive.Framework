@@ -3,7 +3,6 @@
         <PassShadersEnable Condition="'$(PassShadersEnable)' == ''">true</PassShadersEnable>
         <PassShadersTaskAssembly Condition="'$(PassShadersTaskAssembly)' == ''">$(MSBuildThisFileDirectory)Beehive.Framework.BuildTasks.dll</PassShadersTaskAssembly>
         <PassShadersDxcPath Condition="'$(PassShadersDxcPath)' == ''">dxc.exe</PassShadersDxcPath>
-        <PassShadersResourcePrefix Condition="'$(PassShadersResourcePrefix)' == ''">Beehive.Shaders.</PassShadersResourcePrefix>
         <PassShadersShaderModel Condition="'$(PassShadersShaderModel)' == ''">6_0</PassShadersShaderModel>
         <!-- Set to GenerateHlslLayoutsTaskTarget when shaders use generated layouts. -->
         <PassShadersDependsOn Condition="'$(PassShadersDependsOn)' == ''"></PassShadersDependsOn>
@@ -36,7 +35,6 @@
             DxcPath="$(PassShadersDxcPath)"
             IncludeDirectories="@(PassShaderIncludeDirectory)"
             OutputDirectory="$(PassShadersOutputDirectory)"
-            ResourcePrefix="$(PassShadersResourcePrefix)"
             ShaderModel="$(PassShadersShaderModel)">
             <Output TaskParameter="CompiledShaders" ItemName="_PassShaderCompiled" />
         </CompilePassShadersTask>

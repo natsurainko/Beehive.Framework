@@ -6,6 +6,7 @@ using Beehive.Framework.Graphics;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
 using Silk.NET.Direct3D12;
+using Silk.NET.Maths;
 
 namespace Beehive.Framework.Direct3D12.Rendering;
 
@@ -14,6 +15,7 @@ public unsafe partial class D3D12RenderPipeline(
     IRenderer renderer,
     D3D12GraphicsDevice graphicsDevice) : IRenderPipeline
 {
+    protected readonly D3D12GraphicsDevice _graphicsDevice = graphicsDevice;
     protected readonly D3D12GraphicsSurface _graphicsSurface = (D3D12GraphicsSurface)graphicsSurface;
     protected readonly D3D12Renderer _renderer = (D3D12Renderer)renderer;
 
@@ -29,21 +31,38 @@ public unsafe partial class D3D12RenderPipeline(
 
     protected D3D12ResourceDescriptor[] _swapChainDescriptors = [];
     private ResourceBarrier[][] _swapChainBarriers = [];
-
+    
+    protected Box2D<int> _scissor = new(new Vector2D<int>(0, 0), new Vector2D<int>(0, 0));
+    protected Viewport _viewport = new()
+    {
+        TopLeftX = 0,
+        TopLeftY = 0,
+        Width = 0,
+        Height = 0,
+        MinDepth = 0f,
+        MaxDepth = 1f
+    };
+    
     private bool _disposed;
     
     public void Initialize()
     {
         _swapChain = _graphicsSurface.SwapChain;
         _context = new D3D12RenderPassContext(
-            graphicsDevice,
+            _graphicsDevice,
             _renderer.DirectCommandQueue,
             _swapChain.GetFrameCount()
         );
 
-        _device = graphicsDevice.GetDevice();
+        _device = _graphicsDevice.GetDevice();
         _frameCount = _swapChain.GetFrameCount();
         _stagingBufferPool = new D3D12StagingBufferPool((ID3D12Device*)_device, _renderer.DirectCommandQueue);
+
+        var windowSize = _swapChain.GetFrameSize();
+        _scissor.Max.X = unchecked((int)windowSize.X);
+        _scissor.Max.Y = unchecked((int)windowSize.Y);
+        _viewport.Width = windowSize.X;
+        _viewport.Height = windowSize.Y;
 
         InitializeResources();
         _heapSet = InitializeHeapSet();
@@ -109,6 +128,9 @@ public unsafe partial class D3D12RenderPipeline
         _context.BeginCommand(frameIndex, out var cmd);
         UploadResources(cmd, frameIndex);
 
+        cmd->RSSetScissorRects(1, ref _scissor);
+        cmd->RSSetViewports(1, ref _viewport);
+        
         fixed (ResourceBarrier* barrierPtr = _swapChainBarriers[frameIndex])
         {
             cmd->ResourceBarrier(1, in barrierPtr[0]);
@@ -130,6 +152,11 @@ public unsafe partial class D3D12RenderPipeline
 {
     public void Resize(uint width, uint height)
     {
+        _scissor.Max.X = unchecked((int)width);
+        _scissor.Max.Y = unchecked((int)height);
+        _viewport.Width = width;
+        _viewport.Height = height;
+        
         ResizeSwapChainResources();
         ResizeResources(width, height);
         ResizeDescriptors(width, height);

@@ -53,6 +53,8 @@ public sealed unsafe class DXGISwapChain : IDisposable
         _commandQueue = commandQueue;
         _swapChainDesc = swapChainDesc;
         _swapChainDesc.Flags |= (uint)SwapChainFlag.FrameLatencyWaitableObject;
+        _swapChainDesc.Width = (uint)window.Size.X;
+        _swapChainDesc.Height = (uint)window.Size.Y;
         
         SilkMarshal.ThrowHResult(_commandQueue.GetD3D12CommandQueue()->GetDevice(out ComPtr<ID3D12Device10> ppvDevice));
         _device = ppvDevice.Handle;

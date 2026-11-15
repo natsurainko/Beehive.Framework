@@ -23,7 +23,7 @@ public static class XmlDiagnostics
     public static readonly DiagnosticDescriptor UnexpectedRoot = new(
         id: "BFG0003",
         title: "Unexpected XML root",
-        messageFormat: "Expected root element '{0}', but found '{1}'.",
+        messageFormat: "Expected root element '{0}', but found '{1}'",
         category: "BFG",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

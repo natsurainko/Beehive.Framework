@@ -1,5 +1,4 @@
-﻿using System.Numerics;
-using Beehive.Framework.Rendering;
+﻿using Beehive.Framework.Rendering;
 using Beehive.Framework.Generating.Rendering;
 using Beehive.Framework.Runtime;
 using Silk.NET.Maths;
@@ -14,14 +13,16 @@ public partial class PresentPass : IRenderPass, IGameUpdate
     
     public void Update(in GameUpdateTime gameUpdateTime)
     {
-        double phase = gameUpdateTime.Total * 0.8;
-        _clearColor.X = (float)(0.5 + 0.5 * Math.Sin(phase));
-        _clearColor.Y = (float)(0.5 + 0.5 * Math.Sin(phase + offset));
-        _clearColor.Z = (float)(0.5 + 0.5 * Math.Sin(phase + offset * 2.0));
+        // double phase = gameUpdateTime.Total * 0.8;
+        // _clearColor.X = (float)(0.5 + 0.5 * Math.Sin(phase));
+        // _clearColor.Y = (float)(0.5 + 0.5 * Math.Sin(phase + offset));
+        // _clearColor.Z = (float)(0.5 + 0.5 * Math.Sin(phase + offset * 2.0));
     }
     
     public void Execute(IRenderPassContext context)
     {
-        context.ClearColorTarget(Targets.BackBuffer, in _clearColor);
+        // context.ClearColorTarget(Targets.BackBuffer, in _clearColor);
+        context.SetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+        context.DrawInstanced(3, 1, 0, 0);
     }
 }

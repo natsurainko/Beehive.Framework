@@ -2,6 +2,15 @@
 
 namespace Beehive.Framework.Rendering;
 
+public enum PrimitiveTopology
+{
+    PointList,
+    LineList,
+    LineStrip,
+    TriangleList,
+    TriangleStrip,
+}
+
 public interface IRenderPassContext : IDisposable
 {
     void ClearColorTarget(uint slot,in Vector4D<float> color);
@@ -12,11 +21,15 @@ public interface IRenderPassContext : IDisposable
 
     void ClearDepthStencilTarget(uint slot, float depth, byte stencil);
     
+    void SetPrimitiveTopology(PrimitiveTopology primitiveTopology);
+    
     void Draw();
     
     void DrawIndexed();
     
     void DrawIndirect();
+
+    void DrawInstanced(uint vertexCountPerInstance,  uint instanceCount, uint startVertexLocation,  uint startInstanceLocation);
     
     void Dispatch();
     

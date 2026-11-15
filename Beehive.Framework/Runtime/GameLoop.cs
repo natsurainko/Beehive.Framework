@@ -121,7 +121,11 @@ public class GameLoop
         }
         #endregion
         
-        _renderer.Render();
+        if (view.WindowState != WindowState.Minimized)
+        {
+            _renderer.Render();
+        }
+        
         _graphicsSurface.Present();
     }
     
