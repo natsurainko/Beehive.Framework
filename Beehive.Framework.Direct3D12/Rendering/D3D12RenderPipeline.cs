@@ -1,6 +1,7 @@
 ﻿using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Graphics.Descriptor;
 using Beehive.Framework.Direct3D12.Helpers;
+using Beehive.Framework.Direct3D12.Rendering.Buffers;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
@@ -19,11 +20,12 @@ public unsafe partial class D3D12RenderPipeline(
     protected DXGISwapChain _swapChain = null!;
     protected D3D12DescriptorHeapSet _heapSet = null!;
     protected D3D12RenderPassContext _context = null!;
+    protected D3D12StagingBufferPool _stagingBufferPool = null!;
 
     protected ID3D12Device10* _device;
-    protected ID3D12CommandQueue* _commandQueue;
 
     protected uint _frameCount;
+    protected ulong _fenceValue;
 
     protected D3D12ResourceDescriptor[] _swapChainDescriptors = [];
     private ResourceBarrier[][] _swapChainBarriers = [];
@@ -33,11 +35,15 @@ public unsafe partial class D3D12RenderPipeline(
     public void Initialize()
     {
         _swapChain = _graphicsSurface.SwapChain;
-        _context = new D3D12RenderPassContext(graphicsDevice, _swapChain.GetFrameCount());
+        _context = new D3D12RenderPassContext(
+            graphicsDevice,
+            _renderer.DirectCommandQueue,
+            _swapChain.GetFrameCount()
+        );
 
         _device = graphicsDevice.GetDevice();
-        _commandQueue = _renderer.DirectCommandQueue.GetD3D12CommandQueue();
         _frameCount = _swapChain.GetFrameCount();
+        _stagingBufferPool = new D3D12StagingBufferPool((ID3D12Device*)_device, _renderer.DirectCommandQueue);
 
         InitializeResources();
         _heapSet = InitializeHeapSet();
@@ -86,6 +92,7 @@ public unsafe partial class D3D12RenderPipeline(
         {
             _context.Dispose();
             _heapSet.Dispose();
+            _stagingBufferPool.Dispose();
         }
     }
     
@@ -110,7 +117,8 @@ public unsafe partial class D3D12RenderPipeline
         }
         
         _context.EndCommand();
-        _commandQueue->ExecuteCommandLists(1, (ID3D12CommandList**)&cmd);
+        _fenceValue = _context.ExecuteCommand();
+        _stagingBufferPool.Commit(_fenceValue);
     }
 
     protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }

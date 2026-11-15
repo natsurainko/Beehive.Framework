@@ -3,7 +3,8 @@
                 Class="Beehive.Framework.Demo.Rendering.MyPipeline">
     <RenderPipeline.Resources>
         <BackBuffer Id="BackBuffer"/>
-        <ConstantBuffer Id="FrameConstants" Class="Beehive.Framework.Demo.Rendering.FrameConstants"/>
+        <ConstantBuffer Id="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
+        <StructuredBuffer Id="ObjectConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants" Count="128"/>
     </RenderPipeline.Resources>
     
     <RenderPipeline.Passes>
@@ -11,6 +12,7 @@
             <RenderPass.Bindings>
                 <ResourceBinding Name="BackBuffer" Resource="BackBuffer"/>
                 <ResourceBinding Name="FrameConstants" Resource="FrameConstants"/>
+                <ResourceBinding Name="ObjectConstants" Resource="ObjectConstants"/>
             </RenderPass.Bindings>
         </RenderPass>
     </RenderPipeline.Passes>

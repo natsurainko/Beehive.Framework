@@ -49,8 +49,14 @@ public sealed unsafe class D3D12CommandQueue : IDisposable
         SilkMarshal.ThrowHResult(_fence.SetEventOnCompletion(fenceValue, (void*)fenceEvent.SafeWaitHandle.DangerousGetHandle()));
         fenceEvent.WaitOne();
     }
+    
+    public ulong ExecuteCommandList(ID3D12CommandList* commandListPtr)
+    {
+        _commandQueue.ExecuteCommandLists(1, &commandListPtr);
+        return Signal();
+    }
 
-    public ulong ExecuteCommandLists(D3D12CommandList commandList)
+    public ulong ExecuteCommandList(D3D12CommandList commandList)
     {
         var commandListPtr = (ID3D12CommandList*)commandList.GetD3D12GraphicsCommandList();
         _commandQueue.ExecuteCommandLists(1, &commandListPtr);

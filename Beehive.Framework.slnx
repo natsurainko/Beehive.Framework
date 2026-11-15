@@ -13,6 +13,7 @@
     <File Path="schema.xsd" />
   </Folder>
   <Folder Name="/targets/">
+    <File Path="targets/CompilePassShadersTask.target" />
     <File Path="targets/GenerateHlslLayoutsTask.target" />
   </Folder>
 </Solution>

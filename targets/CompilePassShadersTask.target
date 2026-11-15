@@ -1,0 +1,60 @@
+<Project>
+    <PropertyGroup>
+        <PassShadersEnable Condition="'$(PassShadersEnable)' == ''">true</PassShadersEnable>
+        <PassShadersTaskAssembly Condition="'$(PassShadersTaskAssembly)' == ''">$(MSBuildThisFileDirectory)Beehive.Framework.BuildTasks.dll</PassShadersTaskAssembly>
+        <PassShadersDxcPath Condition="'$(PassShadersDxcPath)' == ''">dxc.exe</PassShadersDxcPath>
+        <PassShadersResourcePrefix Condition="'$(PassShadersResourcePrefix)' == ''">Beehive.Shaders.</PassShadersResourcePrefix>
+        <PassShadersShaderModel Condition="'$(PassShadersShaderModel)' == ''">6_0</PassShadersShaderModel>
+        <!-- Set to GenerateHlslLayoutsTaskTarget when shaders use generated layouts. -->
+        <PassShadersDependsOn Condition="'$(PassShadersDependsOn)' == ''"></PassShadersDependsOn>
+    </PropertyGroup>
+
+    <UsingTask
+        TaskName="Beehive.Framework.BuildTasks.CompilePassShadersTask"
+        AssemblyFile="$(PassShadersTaskAssembly)" />
+
+    <Target Name="CompilePassShadersTaskTarget"
+        BeforeTargets="AssignTargetPaths"
+        DependsOnTargets="$(PassShadersDependsOn)"
+        Condition="'$(PassShadersEnable)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+
+        <!-- Evaluate here, after the SDK has finalized IntermediateOutputPath. -->
+        <PropertyGroup>
+            <PassShadersOutputDirectory Condition="'$(PassShadersOutputDirectory)' == ''">$(IntermediateOutputPath)Shaders\Compiled</PassShadersOutputDirectory>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <PassShaderSource Include="**/*.pass.xml"
+                Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);@(PassShaderSource)" />
+            <_PassShaderCompiled Remove="@(_PassShaderCompiled)" />
+        </ItemGroup>
+
+        <CompilePassShadersTask
+            Condition="'@(PassShaderSource)' != ''"
+            Sources="@(PassShaderSource)"
+            ProjectDirectory="$(MSBuildProjectDirectory)"
+            DxcPath="$(PassShadersDxcPath)"
+            IncludeDirectories="@(PassShaderIncludeDirectory)"
+            OutputDirectory="$(PassShadersOutputDirectory)"
+            ResourcePrefix="$(PassShadersResourcePrefix)"
+            ShaderModel="$(PassShadersShaderModel)">
+            <Output TaskParameter="CompiledShaders" ItemName="_PassShaderCompiled" />
+        </CompilePassShadersTask>
+
+        <ItemGroup>
+            <EmbeddedResource Include="@(_PassShaderCompiled)" />
+            <FileWrites Include="@(_PassShaderCompiled)" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="CleanPassShaders" AfterTargets="CoreClean"
+        Condition="'$(IsCrossTargetingBuild)' != 'true'">
+        <PropertyGroup>
+            <PassShadersOutputDirectory Condition="'$(PassShadersOutputDirectory)' == ''">$(IntermediateOutputPath)Shaders\Compiled</PassShadersOutputDirectory>
+        </PropertyGroup>
+        <ItemGroup>
+            <_PassShaderClean Include="$(PassShadersOutputDirectory)\*.dxil" />
+        </ItemGroup>
+        <Delete Files="@(_PassShaderClean)" />
+    </Target>
+</Project>

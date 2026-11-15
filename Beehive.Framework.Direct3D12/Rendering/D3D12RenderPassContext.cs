@@ -12,11 +12,13 @@ public unsafe partial class D3D12RenderPassContext : IRenderPassContext
     
     private readonly ID3D12GraphicsCommandList5* _cmd;
     private readonly D3D12CommandList _commandList;
+    private readonly D3D12CommandQueue _commandQueue;
     private D3D12CommandAllocator[] _commandAllocators;
     private CpuDescriptorHandle[] _targetHandles;
 
-    public D3D12RenderPassContext(D3D12GraphicsDevice graphicsDevice, uint frameCount)
+    public D3D12RenderPassContext(D3D12GraphicsDevice graphicsDevice, D3D12CommandQueue commandQueue, uint frameCount)
     {
+        _commandQueue = commandQueue;
         _commandAllocators = new D3D12CommandAllocator[frameCount];
         for (uint i = 0; i < frameCount; i++)
             _commandAllocators[i] = graphicsDevice.CreateCommandAllocator(CommandListType.Direct);
@@ -31,10 +33,9 @@ public unsafe partial class D3D12RenderPassContext : IRenderPassContext
         commandList = _cmd;
     }
 
-    public void EndCommand()
-    {
-        _commandList.EndCommand();
-    }
+    public void EndCommand() => _commandList.EndCommand();
+    
+    public ulong ExecuteCommand() => _commandQueue.ExecuteCommandList(_commandList);
 
     public void Dispose()
     {

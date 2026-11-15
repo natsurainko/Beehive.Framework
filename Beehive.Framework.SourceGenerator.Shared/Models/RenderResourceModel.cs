@@ -131,6 +131,8 @@ public class StructuredBufferModel(XmlFile xmlFile, XElement element) : RenderRe
 {
     public override RenderResourceType ResourceType => RenderResourceType.StructuredBuffer;
 
+    public uint Count { get; set; }
+
     public INamedTypeSymbol Class { get; set; } = null!;
     
     public static StructuredBufferModel Parse(XmlFile xmlFile, XElement element, Compilation compilation, DiagnosticsCollection diagnostics)
@@ -138,6 +140,7 @@ public class StructuredBufferModel(XmlFile xmlFile, XElement element) : RenderRe
         return new StructuredBufferModel(xmlFile, element)
         {
             Id = element.MustAttribute("Id"),
+            Count = element.MustAttribute("Count", value => XmlConvert.ToUInt32(value.Trim())),
             Class = element.MustAttribute("Class", compilation.GetTypeByMetadataName)
                 .WhenNull(() => diagnostics.ReportAt(ModelDiagnostics.ClassNotFound, xmlFile,
                     element.Attribute("Class"), 

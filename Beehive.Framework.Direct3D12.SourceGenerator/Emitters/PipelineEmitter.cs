@@ -244,6 +244,26 @@ public static class PipelineEmitter
                         ])))
                 );
             }
+            else if (resourceModel is StructuredBufferModel structuredBufferModel)
+            {
+                uploadableResources.Add(structuredBufferModel);
+                disposalResources.Add(structuredBufferModel);
+                string typeFullName = structuredBufferModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+                properties.Add(
+                    PropertyDeclaration(
+                            ParseTypeName($"D3D12StructuredBuffer<{typeFullName}.D3D12.StructuredBufferWrapper, {typeFullName}.Layout>"),
+                            structuredBufferModel.Id)
+                        .AddModifiers(Token(SyntaxKind.PublicKeyword))
+                        .WithAccessorList(AccessorList(List([
+                            AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
+                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
+                            AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
+                                .AddModifiers(Token(SyntaxKind.PrivateKeyword))
+                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
+                        ])))
+                );
+            }
         }
         
         pipelineResizableResources = [.. resizableResources];
@@ -260,9 +280,9 @@ public static class PipelineEmitter
         foreach (var resourceModel in pipelineModel.Resources.Values)
         {
             if (resourceModel is ConstantBufferModel constantBufferModel)
-            {
                 statements.Add(ParseStatement($"{constantBufferModel.Id} = new((ID3D12Device*)_device, _frameCount);"));
-            }
+            else if (resourceModel is StructuredBufferModel structuredBufferModel)
+                statements.Add(ParseStatement($"{structuredBufferModel.Id} = new((ID3D12Device*)_device, {structuredBufferModel.Count}U);"));
         }
 
         foreach (var passNode in passNodes)
@@ -335,6 +355,8 @@ public static class PipelineEmitter
         {
             if (resourceModel is ConstantBufferModel)
                 statements.Add(ParseStatement($"{resourceModel.Id}.Upload(frameIndex);"));
+            else if (resourceModel is StructuredBufferModel)
+                statements.Add(ParseStatement($"{resourceModel.Id}.Upload(commandList, _stagingBufferPool);"));
         }
         
         return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "UploadResources")

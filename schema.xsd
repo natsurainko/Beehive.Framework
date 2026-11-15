@@ -142,6 +142,13 @@
     <xs:complexType name="StructuredBufferResourceType">
         <xs:attribute name="Id" type="xs:NCName" use="required"/>
         <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+        <xs:attribute name="Count" use="required">
+            <xs:simpleType>
+                <xs:restriction base="xs:unsignedInt">
+                    <xs:minInclusive value="1"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
     </xs:complexType>
 
     <!-- 5. Pass parameter and output types -->
@@ -392,6 +399,11 @@
                             <xs:element name="Texture2D" type="tns:Texture2DResourceType"/>
 <!--                            <xs:element name="StructuredBuffer" type="tns:StructuredBufferResourceType"/>-->
                         </xs:choice>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="RenderPass.InputLayout" minOccurs="0">
+                    <xs:complexType>
+                        <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
                     </xs:complexType>
                 </xs:element>
                 <!-- VertexShader with optional PixelShader, standalone PixelShader, or ComputeShader. -->

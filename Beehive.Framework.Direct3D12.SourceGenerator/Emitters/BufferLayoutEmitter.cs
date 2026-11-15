@@ -16,7 +16,8 @@ public static class BufferLayoutEmitter
                         Token(SyntaxKind.SealedKeyword)
                     )
                     .AddMembers(
-                        ConstantBufferWrapper(typeSymbol, model)
+                        ConstantBufferWrapper(typeSymbol, model),
+                        StructuredBufferWrapper(typeSymbol, model)
                     )
             ), c => c
             .AddUsings(
@@ -26,7 +27,7 @@ public static class BufferLayoutEmitter
         );
     }
 
-    public static ClassDeclarationSyntax ConstantBufferWrapper(INamedTypeSymbol typeSymbol, BufferLayoutModel model)
+    private static PropertyDeclarationSyntax[] WrapperProperties(BufferLayoutModel model, string readExpression, string writeExpression)
     {
         List<PropertyDeclarationSyntax> properties = [];
 
@@ -49,15 +50,20 @@ public static class BufferLayoutEmitter
                     )
                     .WithAccessorList(AccessorList(List([
                         AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
-                            .WithExpressionBody(ArrowExpressionClause(ParseExpression($"_storage.{bufferFieldModel.Name}")))
+                            .WithExpressionBody(ArrowExpressionClause(ParseExpression($"{readExpression}.{bufferFieldModel.Name}")))
                             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
                         AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
-                            .WithExpressionBody(ArrowExpressionClause(ParseExpression($"_storage.{bufferFieldModel.Name} = value")))
+                            .WithExpressionBody(ArrowExpressionClause(ParseExpression($"{writeExpression}.{bufferFieldModel.Name} = value")))
                             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
                     ])))
             );
         }
 
+        return [.. properties];
+    }
+
+    public static ClassDeclarationSyntax ConstantBufferWrapper(INamedTypeSymbol typeSymbol, BufferLayoutModel model)
+    {
         return ClassDeclaration("ConstantBufferWrapper")
             .AddModifiers(
                 Token(SyntaxKind.PublicKeyword),
@@ -83,6 +89,58 @@ public static class BufferLayoutEmitter
                     .WithExpressionBody(ArrowExpressionClause(ParseExpression("ref _storage")))
                     .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
             )
-            .AddMembers([.. properties]);
+            .AddMembers(WrapperProperties(model, "_storage", "_storage"));
+    }
+
+    public static ClassDeclarationSyntax StructuredBufferWrapper(INamedTypeSymbol typeSymbol, BufferLayoutModel model)
+    {
+        return ClassDeclaration("StructuredBufferWrapper")
+            .AddModifiers(
+                Token(SyntaxKind.PublicKeyword),
+                Token(SyntaxKind.SealedKeyword)
+            )
+            .AddBaseListTypes(
+                SimpleBaseType(ParseTypeName(typeSymbol.Name)),
+                SimpleBaseType(ParseTypeName("ID3D12StructuredBufferData<Layout>"))
+            )
+            .AddMembers(
+                FieldDeclaration(
+                        VariableDeclaration(ParseTypeName("D3D12StructuredBufferStorage<Layout>"))
+                            .AddVariables(VariableDeclarator("_storage")
+                                .WithInitializer(EqualsValueClause(ParseExpression("null!"))))
+                    )
+                    .AddModifiers(Token(SyntaxKind.PrivateKeyword)),
+                FieldDeclaration(
+                        VariableDeclaration(PredefinedType(Token(SyntaxKind.IntKeyword)))
+                            .AddVariables(VariableDeclarator("_index"))
+                    )
+                    .AddModifiers(Token(SyntaxKind.PrivateKeyword)),
+                PropertyDeclaration(ParseTypeName("D3D12StructuredBufferStorage<Layout>"),
+                        "ID3D12StructuredBufferData<Layout>.Storage")
+                    .AddModifiers(
+                        Token(SyntaxKind.RefKeyword),
+                        Token(SyntaxKind.ReadOnlyKeyword)
+                    )
+                    .WithExpressionBody(ArrowExpressionClause(ParseExpression("ref _storage")))
+                    .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
+                MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "Initialize")
+                    .WithExplicitInterfaceSpecifier(
+                        ExplicitInterfaceSpecifier(ParseName("ID3D12StructuredBufferData<Layout>")))
+                    .AddParameterListParameters(
+                        Parameter(Identifier("count"))
+                            .WithType(PredefinedType(Token(SyntaxKind.UIntKeyword))))
+                    .WithExpressionBody(ArrowExpressionClause(
+                        ParseExpression("_storage = new D3D12StructuredBufferStorage<Layout>(checked((int)count))")))
+                    .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
+                MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "SetIndex")
+                    .WithExplicitInterfaceSpecifier(
+                        ExplicitInterfaceSpecifier(ParseName("ID3D12StructuredBufferData<Layout>")))
+                    .AddParameterListParameters(
+                        Parameter(Identifier("index"))
+                            .WithType(PredefinedType(Token(SyntaxKind.UIntKeyword))))
+                    .WithExpressionBody(ArrowExpressionClause(ParseExpression("_index = (int)index")))
+                    .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
+            )
+            .AddMembers(WrapperProperties(model, "_storage.Read(_index)", "_storage.Write(_index)"));
     }
 }

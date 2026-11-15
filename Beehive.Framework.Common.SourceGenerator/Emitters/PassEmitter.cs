@@ -16,6 +16,8 @@ public static class PassEmitter
             {
                 if (parameterModel is RenderPassModel.ConstantBufferParameterModel constantBufferParameterModel)
                     commonMembers.Add(ConstantBufferProperty(constantBufferParameterModel));
+                else if (parameterModel is RenderPassModel.StructuredBufferParameterModel structuredBufferParameterModel)
+                    commonMembers.Add(StructuredBufferProperty(structuredBufferParameterModel));
             }
         }
         
@@ -47,4 +49,8 @@ public static class PassEmitter
             parameterModel.Name,
             ParseTypeName($"IConstantBuffer<{parameterModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>"));
 
+    private static PropertyDeclarationSyntax StructuredBufferProperty(RenderPassModel.StructuredBufferParameterModel parameterModel)
+        => PropertyPublicGetSet(
+            parameterModel.Name,
+            ParseTypeName($"IStructuredBuffer<{parameterModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>"));
 }

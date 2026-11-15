@@ -17,14 +17,16 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
 {
     private readonly TData*[] _mappedPointers;
     private readonly D3D12RenderBuffer[] _buffers;
+    private bool _disposed;
     
     public uint BufferCount { get; }
     
-    public TWrapper Value { get; } = new();
+    public TWrapper Value { get; }
 
     public D3D12ConstantBuffer(ID3D12Device* device, uint bufferCount)
     {
         BufferCount = bufferCount;
+        Value = new TWrapper();
         
         _mappedPointers = new TData*[bufferCount];
         _buffers = new D3D12RenderBuffer[bufferCount];
@@ -34,7 +36,7 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
             _buffers[i] = D3D12RenderBuffer.Create(
                 device,
                 (ulong)((sizeof(TData) + 255) & ~255),
-                ResourceStates.Common,
+                ResourceStates.GenericRead,
                 heapProperties: D3D12HeapProperties.Create(HeapType.Upload)
             );
 
@@ -45,14 +47,19 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
         }
     }
     
+    public D3D12RenderBuffer GetRenderBuffer(uint frameIndex) => _buffers[frameIndex];
+    
     public void Upload(uint frameIndex)
     {
         ref readonly TData snapshot = ref Value.Data;
         *_mappedPointers[frameIndex] = snapshot;
     }
-
+    
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        
         foreach (var buffer in _buffers)
             buffer.Dispose();
         

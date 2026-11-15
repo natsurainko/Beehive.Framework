@@ -4,9 +4,15 @@
             Type="Graphics">
     <RenderPass.Parameters>
         <BackBuffer Name="BackBuffer"/>
-        <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.FrameConstants"/>
+        <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
+        <StructuredBuffer Name="ObjectConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants"/>
     </RenderPass.Parameters>
     
+    <RenderPass.Shaders>
+        <VertexShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="VSMain"/>
+        <PixelShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="PSMain"/>
+    </RenderPass.Shaders>
+
     <RenderPass.Targets>
         <ColorTarget Resource="BackBuffer"/>
     </RenderPass.Targets>

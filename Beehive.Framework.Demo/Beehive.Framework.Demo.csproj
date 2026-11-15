@@ -29,6 +29,15 @@
         <AdditionalFiles Include="**\*.pipeline.xml"/>
         <AdditionalFiles Include="**\*.pass.xml"/>
     </ItemGroup>
+    
+    <ItemGroup>
+      <ClCompile Include="Shaders\Simple3dShader.hlsl" />
+    </ItemGroup>
+
+    <PropertyGroup>
+        <PassShadersDependsOn>GenerateHlslLayoutsTaskTarget</PassShadersDependsOn>
+    </PropertyGroup>
 
     <Import Project="..\targets\GenerateHlslLayoutsTask.target" />
+    <Import Project="..\targets\CompilePassShadersTask.target" />
 </Project>
