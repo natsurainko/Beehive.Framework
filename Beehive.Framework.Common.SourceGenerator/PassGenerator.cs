@@ -43,7 +43,7 @@ public class PassGenerator : IIncrementalGenerator
             
             context.AddSource(
                 hintName: $"{passModel!.Class.ToDisplayString()}.Common.g.cs",
-                source: PassEmitter.Emit(passModel).ToFullString());
+                source: PassEmitter.Emit(passModel).BuildNode());
         });
     }
 }

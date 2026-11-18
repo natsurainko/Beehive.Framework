@@ -1,37 +1,42 @@
 ﻿using System.Collections.Generic;
 using Beehive.Framework.SourceGenerator.Shared.Models;
-using Microsoft.CodeAnalysis.CSharp;
+using Nrk.SourceGenerator.Common.Extensions;
+using Nrk.SourceGenerator.Common.Node;
 
 namespace Beehive.Framework.Common.SourceGenerator.Emitters;
 
 public static class BufferLayoutEmitter
 {
-    public static CompilationUnitSyntax Emit(INamedTypeSymbol typeSymbol, BufferLayoutModel model)
+    public static FileGenerationNode Emit(INamedTypeSymbol symbol, BufferLayoutModel model)
     {
-        List<MemberDeclarationSyntax> arrayDeclarations = [];
+        List<IGenerationNode> inlineArrayNodes = [];
         
-        var layout = StructDeclaration("Layout")
-            .AddModifiers(Token(SyntaxKind.PublicKeyword))
-            .AddAttributeLists(AttributeStructLayoutSequential())
-            .AddMembers([..
-                DataField(model, arrayDeclarations)
-            ])
-            .AddMembers([.. arrayDeclarations]);
-
-        return PartialDeclarationForSymbol(
-            typeSymbol,
-            declaration => declaration.AddMembers(layout));
+        return symbol.GenPartialClassFile(b => b
+                .AddNodes(
+                    LineNode("[StructLayout(LayoutKind.Sequential, Pack = 4)]"),
+                    StructNode("Layout", "public")
+                        .AddNodes(Fields(model, inlineArrayNodes))
+                )
+                .AddSpanLine() // Line-break formatting
+                .AddNodes(inlineArrayNodes)
+            )
+            .AddUsingLines(
+                "System.Numerics",
+                "System.Runtime.CompilerServices",
+                "System.Runtime.InteropServices",
+                "Beehive.Framework.Rendering.Buffers"
+            );
     }
 
-    private static IEnumerable<FieldDeclarationSyntax> DataField(BufferLayoutModel model, 
-        List<MemberDeclarationSyntax> arrayDeclarations)
+    private static IEnumerable<IGenerationNode> Fields(BufferLayoutModel model,
+        List<IGenerationNode> inlineArrayNodes)
     {
-        HashSet<string> names = new( model.Fields.Select(field => field.Name), StringComparer.Ordinal) { "Layout" };
-        var arrayIndex = 0;
+        HashSet<string> names = [with(StringComparer.Ordinal), .. model.Fields.Select(field => field.Name), "Layout"];
+        int arrayIndex = 0;
 
         foreach (var field in model.Fields)
         {
-            var type = GetFieldType(field);
+            string fieldType = GetBufferLayoutFieldType(field);
 
             if (field.ArrayLength is { } length)
             {
@@ -40,64 +45,26 @@ public static class BufferLayoutEmitter
                 do { arrayName = $"__Array{arrayIndex++}"; }
                 while (!names.Add(arrayName));
 
-                arrayDeclarations.Add(StructInlineArray(arrayName, type, length));
-                type = IdentifierName(arrayName);
+                inlineArrayNodes.AddRange(InlineArrayStructNode(arrayName, fieldType, length));
+                fieldType = arrayName;
             }
 
-            yield return Field(field.Name, type, field.IsPadding ? SyntaxKind.PrivateKeyword : SyntaxKind.PublicKeyword);
+            yield return FieldNode(field.Name, fieldType,
+                keywords: field.IsPadding ? "private" : "public");
         }
     }
 
-    private static TypeSyntax GetFieldType(BufferLayoutModel.BufferFieldModel field)
+    private static IEnumerable<IGenerationNode> InlineArrayStructNode(string name, string elementType, int length)
     {
-        var name = field.Type switch
-        {
-            FieldTypeKind.Float => "float",
-            FieldTypeKind.Vector2 => "global::System.Numerics.Vector2",
-            FieldTypeKind.Vector3 => "global::System.Numerics.Vector3",
-            FieldTypeKind.Vector4 => "global::System.Numerics.Vector4",
-            FieldTypeKind.Matrix4x4 => "global::System.Numerics.Matrix4x4",
-            _ => $"global::{field.LayoutTypeName}.Layout"
-        };
-
-        return ParseTypeName(name);
-    }
-
-    private static FieldDeclarationSyntax Field(string name, TypeSyntax type, SyntaxKind access) =>
-        FieldDeclaration(VariableDeclaration(type).AddVariables(VariableDeclarator(name)))
-            .AddModifiers(Token(access));
-
-    private static StructDeclarationSyntax StructInlineArray(string name, TypeSyntax elementType, int length)
-    {
-        return StructDeclaration(name)
-            .AddModifiers(Token(SyntaxKind.PublicKeyword))
-            .AddAttributeLists(
-                AttributeInlineArray(length),
-                AttributeStructLayoutSequential())
-            .AddMembers(
-                Field("_element0", elementType, SyntaxKind.PrivateKeyword)
+        yield return LineNode("[StructLayout(LayoutKind.Sequential, Pack = 4)]");
+        yield return LineNode($"[InlineArray({length})]");
+        yield return StructNode(name, "public")
+            .AddNodes(
+                FieldNode("_element0", elementType, "private"),
+                EmptyLineNode(),
+                MethodExpressionNode($"Span<{elementType}> AsSpan()", 
+                    expression: $"MemoryMarshal.CreateSpan(ref _element0, {length})", 
+                    keywords: "public")
             );
-    }
-
-    private static AttributeListSyntax AttributeStructLayoutSequential()
-    {
-        return AttributeList(SingletonSeparatedList(
-            Attribute(ParseName( "global::System.Runtime.InteropServices.StructLayoutAttribute"))
-                    .AddArgumentListArguments(
-                        AttributeArgument(ParseExpression( "global::System.Runtime.InteropServices.LayoutKind.Sequential")),
-                        AttributeArgument(LiteralExpression(SyntaxKind.NumericLiteralExpression, Literal(4)))
-                            .WithNameEquals(NameEquals(IdentifierName("Pack")))
-                    )
-        ));
-    }
-
-    private static AttributeListSyntax AttributeInlineArray(int length)
-    {
-        return AttributeList(SingletonSeparatedList(
-            Attribute(ParseName( "global::System.Runtime.CompilerServices.InlineArrayAttribute"))
-                    .AddArgumentListArguments(
-                        AttributeArgument(LiteralExpression(SyntaxKind.NumericLiteralExpression, Literal(length)))
-                    )
-        ));
     }
 }

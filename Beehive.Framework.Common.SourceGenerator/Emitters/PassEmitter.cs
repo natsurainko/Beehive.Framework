@@ -1,56 +1,59 @@
 ﻿using System.Collections.Generic;
 using Beehive.Framework.SourceGenerator.Shared.Models;
-using Microsoft.CodeAnalysis.CSharp;
+using Nrk.SourceGenerator.Common.Extensions;
+using Nrk.SourceGenerator.Common.Node;
 
 namespace Beehive.Framework.Common.SourceGenerator.Emitters;
 
 public static class PassEmitter
 {
-    public static CompilationUnitSyntax Emit(RenderPassModel passModel)
+    public static FileGenerationNode Emit(RenderPassModel model)
     {
-        List<MemberDeclarationSyntax> commonMembers = [];
-        
-        if (passModel.Parameters.Count > 0)
-        {
-            foreach (var parameterModel in passModel.Parameters.Values)
-            {
-                if (parameterModel is RenderPassModel.ConstantBufferParameterModel constantBufferParameterModel)
-                    commonMembers.Add(ConstantBufferProperty(constantBufferParameterModel));
-                else if (parameterModel is RenderPassModel.StructuredBufferParameterModel structuredBufferParameterModel)
-                    commonMembers.Add(StructuredBufferProperty(structuredBufferParameterModel));
-            }
-        }
-        
-        if (passModel.Targets.Length > 0)
-            commonMembers.Add(TargetConstantFields(passModel));
-
-        return PartialDeclarationForSymbol(passModel.Class, c => c
-            .AddMembers([..commonMembers]), c => c
-            .AddUsings(
-                UsingDirective(ParseName("Beehive.Framework.Rendering.Buffers"))
-            )
+        return model.Class.GenPartialClassFile(b => b
+            .AddNodes(Properties(model))
+            .AddSpanLine() // Line-break formatting
+            .AddNode(TargetClass(model))
+        )
+        .AddUsingLines(
+            "Beehive.Framework.Rendering.Buffers"
         );
     }
-    
-    private static ClassDeclarationSyntax TargetConstantFields(RenderPassModel passModel)
+
+    private static IEnumerable<IGenerationNode> Properties(RenderPassModel model)
     {
-        uint slot = 0;
-        return ClassDeclaration("Targets")
-            .AddModifiers(
-                Token(SyntaxKind.PublicKeyword),
-                Token(SyntaxKind.StaticKeyword))
-            .AddMembers([.. 
-                passModel.Targets.Select(targetModel => FieldPublicConstantUInt(targetModel.Resource, slot++))
-            ]);
+        // 1. Generate IConstantBuffer & IStructuredBuffer public members
+        //    Currently ConstantBuffer and StructuredBuffer can only be imported as parameters.
+        foreach (var parameterModel in model.Parameters.Values)
+        {
+            string? propertyType = parameterModel switch
+            {
+                RenderPassModel.ConstantBufferParameterModel constantBufferModel => GetConstantBufferType(constantBufferModel),
+                RenderPassModel.StructuredBufferParameterModel structuredBufferModel => GetStructuredBufferType(structuredBufferModel),
+                _ => null
+            };
+            
+            if (propertyType is null) continue;
+            yield return PropertyWithAccessorsNode(parameterModel.Name, propertyType,
+                setter: "protected set;",
+                keywords: "public");
+        }
     }
+    
+    private static IGenerationNode? TargetClass(RenderPassModel passModel)
+    {
+        // If Target is not included, the Target constant class will not be generated
+        if (passModel.Targets.IsEmpty) return null;
 
-    private static PropertyDeclarationSyntax ConstantBufferProperty(RenderPassModel.ConstantBufferParameterModel parameterModel) 
-        => PropertyPublicGetSet(
-            parameterModel.Name,
-            ParseTypeName($"IConstantBuffer<{parameterModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>"));
+        var classNode = ClassNode("Targets", "public", "static");
+        for (var index = 0; index < passModel.Targets.Length; index++)
+        {
+            classNode.AddNode(
+                FieldExpressionNode(passModel.Targets[index].Resource, "uint",
+                    expression: index.ToString(),
+                    keywords: ["public", "const"])
+            );
+        }
 
-    private static PropertyDeclarationSyntax StructuredBufferProperty(RenderPassModel.StructuredBufferParameterModel parameterModel)
-        => PropertyPublicGetSet(
-            parameterModel.Name,
-            ParseTypeName($"IStructuredBuffer<{parameterModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>"));
+        return classNode;
+    }
 }
