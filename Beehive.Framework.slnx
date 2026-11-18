@@ -8,6 +8,7 @@
   <Project Path="Beehive.Framework.Direct3D12.SourceGenerator/Beehive.Framework.Direct3D12.SourceGenerator.csproj" />
   <Project Path="Beehive.Framework.OpenGL/Beehive.Framework.OpenGL.csproj" />
   <Project Path="Beehive.Framework.Demo/Beehive.Framework.Demo.csproj" />
+  <Project Path="Nrk.SourceGenerator.Common/Nrk.SourceGenerator.Common.csproj" />
 
   <Folder Name="/schemas/">
     <File Path="schema.xsd" />
