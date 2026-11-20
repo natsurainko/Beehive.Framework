@@ -20,6 +20,7 @@ public static class BufferLayoutEmitter
                 .AddSpanLine() // Line-break formatting
                 .AddNodes(inlineArrayNodes)
             )
+            .WithFileNamespace()
             .AddUsingLines(
                 "System.Numerics",
                 "System.Runtime.CompilerServices",

@@ -5,8 +5,6 @@ global using System.Xml;
 global using System.Xml.Linq;
 global using Microsoft.CodeAnalysis;
 global using Microsoft.CodeAnalysis.CSharp.Syntax;
-global using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
-global using static Beehive.Framework.SourceGenerator.Shared.Helpers.SyntaxHelper;
 
 global using XmlFile = (
     string Path,

@@ -26,7 +26,7 @@ public class BufferLayoutGenerator : IIncrementalGenerator
 
             context.AddSource(
                 $"{typeSymbol.ToDisplayString()}.D3D12.g.cs",
-                BufferLayoutEmitter.Emit(typeSymbol, model).ToFullString());
+                BufferLayoutEmitter.Emit(typeSymbol, model).BuildNode());
         });
     }
 }

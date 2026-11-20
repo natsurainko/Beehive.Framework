@@ -2,416 +2,301 @@
 using Beehive.Framework.SourceGenerator.Shared.Graph;
 using Beehive.Framework.SourceGenerator.Shared.Helpers;
 using Beehive.Framework.SourceGenerator.Shared.Models;
-using Microsoft.CodeAnalysis.CSharp;
+using Nrk.SourceGenerator.Common.Extensions;
+using Nrk.SourceGenerator.Common.Node;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator.Emitters;
 
 public static class PipelineEmitter
 {
-    public static CompilationUnitSyntax Emit(RenderPipelineModel pipelineModel, SourceProductionContext context, Compilation compilation)
+    private class PipelineEmitterContext
     {
-        var constructorParameters = ParameterList(SeparatedList([
-            Parameter(Identifier("graphicsSurface"))
-                .WithType(ParseTypeName("global::Beehive.Framework.Graphics.IGraphicsSurface")),
-            Parameter(Identifier("renderer"))
-                .WithType(ParseTypeName("global::Beehive.Framework.Rendering.IRenderer")),
-            Parameter(Identifier("graphicsDevice"))
-                .WithType(ParseTypeName("global::Beehive.Framework.Direct3D12.Graphics.D3D12GraphicsDevice")),
-            Parameter(Identifier("serviceProvider"))
-                .WithType(ParseTypeName("global::System.IServiceProvider"))
-        ]));
+        public bool ShouldGenerateMembers { get; }
 
-        var baseType = PrimaryConstructorBaseType(
-            ParseTypeName("global::Beehive.Framework.Direct3D12.Rendering.D3D12RenderPipeline"),
-            ArgumentList(SeparatedList([
-                Argument(IdentifierName("graphicsSurface")),
-                Argument(IdentifierName("renderer")),
-                Argument(IdentifierName("graphicsDevice"))
-            ])));
-        
-        return PartialDeclarationForSymbol(pipelineModel.Class, c => c
-            .AddMembers(
-                ClassDeclaration("D3D12")
-                    .AddModifiers(
-                        Token(SyntaxKind.PublicKeyword),
-                        Token(SyntaxKind.SealedKeyword))
-                    .WithParameterList(constructorParameters)
-                    .AddBaseListTypes(baseType)
-                    .AddMembers(PipelineMembers(pipelineModel, context, compilation)),
-                ProviderDeclaration(pipelineModel)
-            ), c => c
-            .AddMembers(ExtensionsDeclaration(pipelineModel))
-            .AddUsings(
-                UsingDirective(ParseName("Beehive.Framework.Hosting")),
-                UsingDirective(ParseName("Beehive.Framework.Runtime")),
-                UsingDirective(ParseName("Beehive.Framework.Rendering")),
-                UsingDirective(ParseName("Beehive.Framework.Direct3D12.Rendering.Buffers")),
-                UsingDirective(ParseName("Microsoft.Extensions.DependencyInjection")),
-                UsingDirective(ParseName("Microsoft.Extensions.DependencyInjection.Extensions")),
-                UsingDirective(ParseName("Silk.NET.Direct3D12"))
-            )
-        );
-    }
+        public ImmutableArray<RenderPassNode> SortedNodes { get; } = [];
 
-    private static ClassDeclarationSyntax ProviderDeclaration(RenderPipelineModel pipelineModel)
-    {
-        const string backendType = "global::Beehive.Framework.Graphics.GraphicsBackend";
+        public ImmutableArray<RenderPassNode> UpdatableNodes { get; }
         
-        TypeSyntax className = IdentifierName($"{pipelineModel.Class
-            .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.D3D12");
+        public RenderPipelineModel Model { get; }
+        
+        public PipelineEmitterContext(RenderPipelineModel model, SourceProductionContext context, Compilation compilation)
+        {
+            DiagnosticsCollection diagnostics = new();
+            
+            var graph = RenderPipelineGraphBuilder.Build(model, diagnostics);
+            var sorted = graph.TryTopologicalSort(diagnostics, out var topologicalSort);
+            var valid = diagnostics.Diagnose(context);
+            if (!sorted || !valid || topologicalSort.IsEmpty) return;
 
-        var initializer = InvocationExpression(
-            MemberAccessExpression(
-                SyntaxKind.SimpleMemberAccessExpression,
-                ParseExpression("ActivatorUtilities"),
-                GenericName(
-                    Identifier("CreateInstance"),
-                    TypeArgumentList(SingletonSeparatedList(className))
-                )
-            ),
-            ArgumentList(
-                SingletonSeparatedList(
-                    Argument(IdentifierName("serviceProvider"))
-                )
-            )
-        );
-        
-        return ClassDeclaration("D3D12Provider")
-            .AddModifiers(
-                Token(SyntaxKind.PublicKeyword),
-                Token(SyntaxKind.SealedKeyword))
-            .AddBaseListTypes(SimpleBaseType(ParseTypeName("IRenderPipelineProvider")))
-            .WithParameterList(ParameterList(
-                SingletonSeparatedList(Parameter(Identifier("serviceProvider"))
-                    .WithType(ParseTypeName("global::System.IServiceProvider")))
-            ))
-            .AddMembers(
-                PropertyPublicExpressionBody(
-                    "GraphicsBackend",
-                    ParseTypeName(backendType),
-                    ParseExpression($"{backendType}.Direct3D12")
-                ),
-                MethodPublicExpressionBody(
-                    "CreateRenderPipeline",
-                    IdentifierName("IRenderPipeline"),
-                    initializer
-                )
-            );
-    }
-
-    private static ClassDeclarationSyntax ExtensionsDeclaration(RenderPipelineModel pipelineModel)
-    {
-        var classType = $"{pipelineModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.D3D12Provider";
-        
-        return ClassDeclaration("D3D12Extensions")
-            .AddModifiers(
-                Token(SyntaxKind.PublicKeyword),
-                Token(SyntaxKind.StaticKeyword))
-            .AddMembers(
-                MethodDeclaration(ParseTypeName("GameApplicationBuilder"), "AddDirect3D12GeneratedPipeline")
-                    .AddModifiers(
-                        Token(SyntaxKind.PublicKeyword),
-                        Token(SyntaxKind.StaticKeyword)
-                    )
-                    .AddParameterListParameters(
-                        Parameter(Identifier("builder"))
-                            .WithType(IdentifierName("GameApplicationBuilder"))
-                            .AddModifiers(Token(SyntaxKind.ThisKeyword))
-                    )
-                    .WithBody(Block(
-                        ParseStatement($"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {classType}>());"),
-                        ParseStatement("return builder;")
-                    ))
-            );
+            Model = model;
+            SortedNodes = topologicalSort;
+            ShouldGenerateMembers = true;
+            
+            var updateInterface = compilation.GetTypeByMetadataName("Beehive.Framework.Runtime.IGameUpdate");
+            UpdatableNodes = SortedNodes
+                .Where(n => n.Pass.Definition.Class.IsInterfaceImplemented(updateInterface))
+                .ToImmutableArray();
+        }
     }
     
-    private static MemberDeclarationSyntax[] PipelineMembers(RenderPipelineModel pipelineModel,
-        SourceProductionContext context, Compilation compilation)
+    public static FileGenerationNode Emit(RenderPipelineModel model, SourceProductionContext context, Compilation compilation)
     {
-        List<MemberDeclarationSyntax> members = [];
-        DiagnosticsCollection diagnostics = new();
-
-        if (pipelineModel.Present == null)
-        {
-            // TODO: WARN
-            return [];
-        }
-
-        var graph = RenderPipelineGraphBuilder.Build(pipelineModel, diagnostics);
-        var sorted = graph.TryTopologicalSort(diagnostics, out var topologicalSort);
-        var valid = diagnostics.Diagnose(context);
-        if (!sorted || !valid || topologicalSort.IsEmpty) return [.. members];
-
-        members.AddRange(PassProperties(topologicalSort, compilation, out var updatablePassModels));
-
-        ImmutableArray<RenderResourceModel> resizableResources = [];
-        ImmutableArray<RenderResourceModel> uploadableResources = [];
-        ImmutableArray<RenderResourceModel> disposalResources = [];
-        if (!pipelineModel.Resources.IsEmpty)
-        {
-            members.AddRange(ResourceProperties(pipelineModel, 
-                out resizableResources,
-                out uploadableResources,
-                out disposalResources));
-            members.Add(InitializeResourcesOverrideMethod(pipelineModel, topologicalSort));
-        }
+        PipelineEmitterContext emitterContext = new(model, context, compilation);
         
-        if (!updatablePassModels.IsEmpty) 
-            members.Add(UpdateOverrideMethod(updatablePassModels));
-        if (!uploadableResources.IsEmpty)
-            members.Add(UploadResourcesMethod(uploadableResources));
-        
-        members.Add(ExecutePassesOverrideMethod(topologicalSort));
-        
-        if (!disposalResources.IsEmpty)
-            members.Add(DisposeResourcesOverrideMethod(disposalResources));
-        
-        return [.. members];
-    }
-
-    private static PropertyDeclarationSyntax[] PassProperties(ImmutableArray<RenderPassNode> passNodes, Compilation compilation,
-        out ImmutableArray<RenderPipelineModel.RenderPassReferenceModel> updatablePassModels)
-    {
-        List<RenderPipelineModel.RenderPassReferenceModel> updatablePasses = [];
-        List<PropertyDeclarationSyntax> propertyDeclarations = [];
-        var updateInterface = compilation.GetTypeByMetadataName("Beehive.Framework.Runtime.IGameUpdate");
-        
-        foreach (var passNode in passNodes)
-        {
-            if (passNode.Pass.Definition.Class.ImplementsInterface(updateInterface))
-                updatablePasses.Add(passNode.Pass);
-            
-            propertyDeclarations.Add(PassProperty(passNode.Pass));
-        }
-        
-        updatablePassModels = [.. updatablePasses];
-        return [.. propertyDeclarations];
-    }
-
-    private static PropertyDeclarationSyntax PassProperty(RenderPipelineModel.RenderPassReferenceModel passReferenceModel)
-    {
-        TypeSyntax propertyType = IdentifierName($"{passReferenceModel.Definition.Class
-            .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.D3D12");
-
-        var initializer = InvocationExpression(
-            MemberAccessExpression(
-                SyntaxKind.SimpleMemberAccessExpression,
-                ParseExpression("ActivatorUtilities"),
-                GenericName(
-                    Identifier("CreateInstance"),
-                    TypeArgumentList(SingletonSeparatedList(propertyType))
+        return model.Class.GenPartialClassFile(b => b
+                .AddNode(
+                    ClassNode("D3D12(IGraphicsSurface graphicsSurface, IRenderer renderer, D3D12GraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
+                              " : D3D12RenderPipeline(graphicsSurface, renderer, graphicsDevice)", keywords: ["public", "sealed", "unsafe"])
+                        .AddNodes(Fields(emitterContext))
+                        .AddSpanLine()
+                        .AddNodes(Methods(emitterContext))
                 )
-            ),
-            ArgumentList(
-                SingletonSeparatedList(
-                    Argument(IdentifierName("serviceProvider"))
-                )
+                .AddSpanLine()
+                .AddNode(ProviderClass(model))
             )
-        );
-
-        return PropertyPublicGetOnly(passReferenceModel.Id, propertyType, initializer);
+            .AddSpanLine()
+            .AddNode(ExtensionsClass(model))
+            .WithFileNamespace()
+            .AddUsingLines(
+                "System",
+                "Beehive.Framework.Graphics",
+                "Beehive.Framework.Hosting",
+                "Beehive.Framework.Runtime",
+                "Beehive.Framework.Rendering",
+                "Beehive.Framework.Direct3D12.Graphics",
+                "Beehive.Framework.Direct3D12.Rendering",
+                "Beehive.Framework.Direct3D12.Rendering.Buffers",
+                "Microsoft.Extensions.DependencyInjection",
+                "Microsoft.Extensions.DependencyInjection.Extensions",
+                "Silk.NET.Direct3D12"
+            );
     }
 
-    private static PropertyDeclarationSyntax[] ResourceProperties(RenderPipelineModel pipelineModel,
-        out ImmutableArray<RenderResourceModel> pipelineResizableResources,
-        out ImmutableArray<RenderResourceModel> pipelineUploadableResources,
-        out ImmutableArray<RenderResourceModel> pipelineDisposalResources)
+    private static BlockGenerationNode ProviderClass(RenderPipelineModel model)
     {
-        List<PropertyDeclarationSyntax> properties = [];
-        List<RenderResourceModel> resizableResources = [];
-        List<RenderResourceModel> uploadableResources = [];
-        List<RenderResourceModel> disposalResources = [];
-        
-        foreach (var resourceModel in pipelineModel.Resources.Values)
-        {
-            if (resourceModel is ConstantBufferModel constantBufferModel)
-            {
-                uploadableResources.Add(constantBufferModel);
-                disposalResources.Add(constantBufferModel);
-                string typeFullName = constantBufferModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                
-                properties.Add(
-                    PropertyDeclaration(
-                            ParseTypeName($"D3D12ConstantBuffer<{typeFullName}.D3D12.ConstantBufferWrapper, {typeFullName}.Layout>"),
-                            constantBufferModel.Id)
-                        .AddModifiers(Token(SyntaxKind.PublicKeyword))
-                        .WithAccessorList(AccessorList(List([
-                            AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
-                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
-                            AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
-                                .AddModifiers(Token(SyntaxKind.PrivateKeyword))
-                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
-                        ])))
-                );
-            }
-            else if (resourceModel is StructuredBufferModel structuredBufferModel)
-            {
-                uploadableResources.Add(structuredBufferModel);
-                disposalResources.Add(structuredBufferModel);
-                string typeFullName = structuredBufferModel.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-                properties.Add(
-                    PropertyDeclaration(
-                            ParseTypeName($"D3D12StructuredBuffer<{typeFullName}.D3D12.StructuredBufferWrapper, {typeFullName}.Layout>"),
-                            structuredBufferModel.Id)
-                        .AddModifiers(Token(SyntaxKind.PublicKeyword))
-                        .WithAccessorList(AccessorList(List([
-                            AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
-                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken)),
-                            AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
-                                .AddModifiers(Token(SyntaxKind.PrivateKeyword))
-                                .WithSemicolonToken(Token(SyntaxKind.SemicolonToken))
-                        ])))
-                );
-            }
-        }
-        
-        pipelineResizableResources = [.. resizableResources];
-        pipelineUploadableResources = [.. uploadableResources];
-        pipelineDisposalResources = [.. disposalResources];
-        return [.. properties];
+        return ClassNode("D3D12Provider(IServiceProvider serviceProvider) : IRenderPipelineProvider", keywords: ["public", "sealed"])
+            .AddNodes(
+                PropertyExpressionNode("GraphicsBackend", "GraphicsBackend",
+                    expression: "GraphicsBackend.Direct3D12",
+                    keywords: "public"
+                ),
+                MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
+                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedName()}.D3D12>(serviceProvider)",
+                    keywords: "public"
+                )
+            );
     }
 
-    private static MethodDeclarationSyntax InitializeResourcesOverrideMethod(RenderPipelineModel pipelineModel,
-        ImmutableArray<RenderPassNode> passNodes)
+    private static BlockGenerationNode ExtensionsClass(RenderPipelineModel model)
     {
-        List<StatementSyntax> statements = [];
+        return ClassNode("D3D12Extensions", keywords: ["public", "static"])
+            .AddNode(
+                MethodNode("GameApplicationBuilder AddDirect3D12GeneratedPipeline(this GameApplicationBuilder builder)",
+                        keywords: ["public", "static"])
+                    .AddLines(
+                        $"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {GetPipelineProviderType(model)}>());",
+                        "return builder;"
+                    )
+            );
+    }
 
-        foreach (var resourceModel in pipelineModel.Resources.Values)
+    private static IEnumerable<IGenerationNode> Fields(PipelineEmitterContext context)
+    {
+        if (!context.ShouldGenerateMembers) yield break;
+        
+        // 1. Declared Render Passes
+        foreach (var node in context.SortedNodes)
         {
-            if (resourceModel is ConstantBufferModel constantBufferModel)
-                statements.Add(ParseStatement($"{constantBufferModel.Id} = new((ID3D12Device*)_device, _frameCount);"));
-            else if (resourceModel is StructuredBufferModel structuredBufferModel)
-                statements.Add(ParseStatement($"{structuredBufferModel.Id} = new((ID3D12Device*)_device, {structuredBufferModel.Count}U);"));
+            string fieldType = $"{node.Pass.Definition.Class.GetQualifiedName()}.D3D12";
+
+            yield return FieldExpressionNode(node.Id.ToFieldName(), fieldType,
+                expression: $"ActivatorUtilities.CreateInstance<{fieldType}>(serviceProvider)",
+                keywords: ["private", "readonly"]);
         }
-
-        foreach (var passNode in passNodes)
+        
+        yield return SpanLineNode();
+        
+        // 2. Pipeline Resources
+        foreach (var resourceModel in context.Model.Resources.Values)
         {
-            foreach (var bindingModel in passNode.Pass.Bindings.Values)
+            // Do not generate backend fields for BackBuffer
+            if (resourceModel is BackBufferModel) continue;
+            
+            string fieldType = resourceModel switch
             {
-                if (bindingModel.Resource != null)
+                ConstantBufferModel constantBufferModel => GetConstantBufferType(constantBufferModel),
+                StructuredBufferModel structuredBufferModel => GetStructuredBufferType(structuredBufferModel),
+                _ => "object"
+            };
+
+            yield return FieldNode(resourceModel.Id.ToFieldName(), fieldType, "private");
+        }
+    }
+
+    private static IEnumerable<IGenerationNode> Methods(PipelineEmitterContext context)
+    {
+        if (!context.ShouldGenerateMembers) yield break;
+        string[] keywords = ["protected", "override"];
+
+        #region Resources Methods
+
+        #region override void InitializeResources()
+        {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                // 1. Initialize Pipeline Resources
+                foreach (var resourceModel in context.Model.Resources.Values)
                 {
-                    if (!pipelineModel.Resources.TryGetValue(bindingModel.Resource, out var resourceModel)) continue;
-                    if (resourceModel is BackBufferModel) continue;
-                    
-                    statements.Add(ParseStatement($"{passNode.Id}.{bindingModel.Name} = {resourceModel.Id};"));
-                    continue;
+                    switch (resourceModel)
+                    {
+                        case ConstantBufferModel:
+                            yield return LineNode(
+                                $"{resourceModel.Id.ToFieldName()} = new ((ID3D12Device*)_device, _frameCount);");
+                            break;
+                        case StructuredBufferModel structuredBufferModel:
+                            yield return LineNode(
+                                $"{resourceModel.Id.ToFieldName()} = new ((ID3D12Device*)_device, {structuredBufferModel.Count});");
+                            break;
+                    }
+                    // TODO: Create other pipeline resources
                 }
                 
-                statements.Add(ParseStatement($"{passNode.Id}.{bindingModel.Name} = {bindingModel.SourcePass}.{bindingModel.Output};"));
+                // 2. Initialize DescriptorHeapSet
+                // TODO:
+                yield return LineNode("_heapSet = new((ID3D12Device*)_device, rtvCount: _frameCount);");
             }
-            
-            if (passNode.Pass.Definition.Type == RenderPassType.Graphics)
-                statements.Add(ParseStatement($"{passNode.Id}.InitializePipelineState(_device, _graphicsDevice.GetD3D12Api());"));
+
+            yield return MethodNode("void InitializeResources()", keywords)
+                .AddNodes(Statements());
+            yield return SpanLineNode();
         }
-        
-        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "InitializeResources")
-            .AddModifiers(
-                Token(SyntaxKind.ProtectedKeyword),
-                Token(SyntaxKind.UnsafeKeyword),
-                Token(SyntaxKind.OverrideKeyword)
-            )
-            .WithBody(Block(statements));
-    }
+        #endregion
 
-    private static MethodDeclarationSyntax UpdateOverrideMethod(ImmutableArray<RenderPipelineModel.RenderPassReferenceModel> updatablePassModels)
-    {
-        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "Update")
-            .AddModifiers(
-                Token(SyntaxKind.PublicKeyword),
-                Token(SyntaxKind.OverrideKeyword)
-            )
-            .WithParameterList(ParameterList(
-                SingletonSeparatedList(
-                    Parameter(Identifier("gameUpdateTime"))
-                        .WithType(IdentifierName("GameUpdateTime"))
-                        .AddModifiers(Token(SyntaxKind.InKeyword))
-                )
-            ))
-            .WithBody(Block(updatablePassModels.Select(passModel =>
-                ParseStatement($"((IGameUpdate){passModel.Id}).Update(in gameUpdateTime);"))
-            ));
-    }
-
-    private static MethodDeclarationSyntax UploadResourcesMethod(ImmutableArray<RenderResourceModel> uploadableResources)
-    {
-        List<StatementSyntax> statements = [];
-
-        foreach (var resourceModel in uploadableResources)
+        #region override void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex)
         {
-            if (resourceModel is ConstantBufferModel)
-                statements.Add(ParseStatement($"{resourceModel.Id}.Upload(frameIndex);"));
-            else if (resourceModel is StructuredBufferModel)
-                statements.Add(ParseStatement($"{resourceModel.Id}.Upload(commandList, _stagingBufferPool);"));
-        }
-        
-        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "UploadResources")
-            .AddModifiers(
-                Token(SyntaxKind.ProtectedKeyword),
-                Token(SyntaxKind.UnsafeKeyword),
-                Token(SyntaxKind.OverrideKeyword)
-            )
-            .WithParameterList(ParameterList(
-                SeparatedList( [
-                    Parameter(Identifier("commandList"))
-                        .WithType(IdentifierName("ID3D12GraphicsCommandList5*")),
-                    Parameter(Identifier("frameIndex"))
-                        .WithType(IdentifierName("uint"))
-                ])
-            ))
-            .WithBody(Block(statements));
-    }
-    
-    private static MethodDeclarationSyntax ExecutePassesOverrideMethod(ImmutableArray<RenderPassNode> passNodes)
-    {
-        List<StatementSyntax> statements = [ ParseStatement("var backBufferHandle = _swapChainDescriptors[frameIndex].CpuHandle;") ];
-
-        foreach (var passNode in passNodes)
-        {
-            var passDefinition = passNode.Pass.Definition;
-            var hasBackBufferTarget = passDefinition.Targets.Any(target =>
-                passDefinition.Parameters.TryGetValue(target.Resource, out var parameter)
-                && parameter.ResourceType == RenderResourceType.BackBuffer);
-
-            statements.Add(hasBackBufferTarget
-                ? ParseStatement($"{passNode.Id}.PrepareTargetsBeforeExecute(commandList, _context, backBufferHandle);")
-                : ParseStatement($"{passNode.Id}.PrepareTargetsBeforeExecute(commandList, _context);"));
-
-            if (passDefinition.Type == RenderPassType.Graphics)
+            IEnumerable<IGenerationNode> Statements()
             {
-                statements.Add(ParseStatement($"{passNode.Id}.PreparePipelineStateBeforeExecute(commandList);"));
+                foreach (var resourceModel in context.Model.Resources.Values)
+                {
+                    if (resourceModel is ConstantBufferModel)
+                        yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(frameIndex);");
+                    else if (resourceModel is StructuredBufferModel)
+                        yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(commandList, _stagingBufferPool);");
+                }
             }
             
-            statements.Add(ParseStatement($"((IRenderPass){passNode.Id}).Execute(_context);"));
+            yield return MethodNode("void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex)", keywords)
+                .AddNodes(Statements());
+            yield return SpanLineNode();
         }
+        #endregion
+
+        // TODO:
+        #region override void ResizeResources(uint width, uint height)
+        {
+            
+        }
+        #endregion
+
+        #region override void DisposeResources()
+        {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                foreach (var resourceModel in context.Model.Resources.Values)
+                {
+                    if (resourceModel is BackBufferModel) continue;
+                    yield return LineNode($"{resourceModel.Id.ToFieldName()}.Dispose();");
+                }
+            }
+            
+            yield return MethodNode("void DisposeResources()", keywords)
+                .AddNodes(Statements());
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #endregion
+
+        #region Passes Methods
+
+        #region override void InitializePasses()
+        {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                foreach (var node in context.SortedNodes)
+                {
+                    string fieldName = node.Id.ToFieldName();
+                    
+                    foreach (var bindingModel in node.Pass.Bindings.Values)
+                    {
+                        if (bindingModel.Resource != null)
+                        {
+                            if (!context.Model.Resources.TryGetValue(bindingModel.Resource, out var resourceModel)) continue;
+                            if (resourceModel is BackBufferModel) continue;
+
+                            yield return LineNode($"{fieldName}.{bindingModel.Name} = {resourceModel.Id.ToFieldName()};");
+                            continue;
+                        }
+                
+                        yield return LineNode($"{fieldName}.{bindingModel.Name} = {bindingModel.SourcePass!.ToFieldName()}.{bindingModel.Output};");
+                    }
+                    
+                    yield return LineNode($"{fieldName}.InitializePass(_graphicsDevice);");
+                }
+            }
+            
+            yield return MethodNode("void InitializePasses()", keywords)
+                .AddNodes(Statements());
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region override void UpdatePasses(in GameUpdateTime gameUpdateTime)
+        {
+            yield return MethodNode("void UpdatePasses(in GameUpdateTime gameUpdateTime)", keywords)
+                .AddLines(context.UpdatableNodes.Select(n =>
+                    $"((IGameUpdate){n.Id.ToFieldName()}).Update(in gameUpdateTime);"
+                ));
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region override void ExecutePasses(ID3D12GraphicsCommandList5* commandList, CpuDescriptorHandle backBufferHandle)
+        {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                foreach (var node in context.SortedNodes)
+                {
+                    string fieldName = node.Id.ToFieldName();
+                    var hasBackBufferTarget = node.Pass.Definition.Targets.Any(target =>
+                        node.Pass.Definition.Parameters.TryGetValue(target.Resource, out var parameter)
+                        && parameter.ResourceType == RenderResourceType.BackBuffer);
+                    
+                    List<string> arguments = ["commandList", "_context"];
+                    if (hasBackBufferTarget) arguments.Add("backBufferHandle");
+                    
+                    yield return LineNode($"{fieldName}.PrepareBeforeExecute({string.Join(", ", arguments)});");
+                    yield return LineNode($"((IRenderPass){fieldName}).Execute(_context);");
+                }
+            }
+            
+            yield return MethodNode("void ExecutePasses(ID3D12GraphicsCommandList5* commandList, CpuDescriptorHandle backBufferHandle)", keywords)
+                .AddNodes(Statements());
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region override void DisposePasses()
+        {
+            yield return MethodNode("void DisposePasses()", keywords)
+                .AddLines(context.SortedNodes.Select(n =>
+                    $"{n.Id.ToFieldName()}.DisposePass();"
+                ));
+            yield return SpanLineNode();
+        }
+        #endregion
         
-        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "ExecutePasses")
-            .AddModifiers(
-                Token(SyntaxKind.ProtectedKeyword),
-                Token(SyntaxKind.UnsafeKeyword),
-                Token(SyntaxKind.OverrideKeyword)
-            )
-            .WithParameterList(ParameterList(
-                SeparatedList( [
-                    Parameter(Identifier("commandList"))
-                        .WithType(IdentifierName("ID3D12GraphicsCommandList5*")),
-                    Parameter(Identifier("frameIndex"))
-                        .WithType(IdentifierName("uint"))
-                ])
-            ))
-            .WithBody(Block(statements));
-    }
-    
-    private static MethodDeclarationSyntax DisposeResourcesOverrideMethod(ImmutableArray<RenderResourceModel> disposalResources)
-    {
-        return MethodDeclaration(PredefinedType(Token(SyntaxKind.VoidKeyword)), "DisposeResources")
-            .AddModifiers(
-                Token(SyntaxKind.ProtectedKeyword),
-                Token(SyntaxKind.UnsafeKeyword),
-                Token(SyntaxKind.OverrideKeyword)
-            )
-            .WithBody(Block(
-                disposalResources.Select(resourceModel => ParseStatement($"{resourceModel.Id}.Dispose();"))
-            ));
+        #endregion
+
     }
 }

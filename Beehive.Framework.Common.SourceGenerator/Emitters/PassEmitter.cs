@@ -14,6 +14,7 @@ public static class PassEmitter
             .AddSpanLine() // Line-break formatting
             .AddNode(TargetClass(model))
         )
+        .WithFileNamespace()
         .AddUsingLines(
             "Beehive.Framework.Rendering.Buffers"
         );

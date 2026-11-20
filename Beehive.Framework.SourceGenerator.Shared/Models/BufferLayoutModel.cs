@@ -144,12 +144,16 @@ public class BufferLayoutModel
         {
             return ReportError(diagnostics, property, "This property cannot be represented as a layout field.");
         }
-
-        var array = property.Type as IArrayTypeSymbol;
-        if (array is { IsSZArray: false })
-            return ReportError(diagnostics, property, "Only one-dimensional SZ arrays are supported.");
-
-        var sourceType = array?.ElementType ?? property.Type;
+        
+        var span = property.Type as INamedTypeSymbol;
+        if (span is not null &&
+            !(span is { IsRefLikeType: true, Name: "Span", TypeArguments.Length: 1 } &&
+              span.ContainingNamespace.ToDisplayString() == "System"))
+        {
+            span = null;
+        }
+        
+        var sourceType = span?.TypeArguments[0] ?? property.Type;
         if (!TryResolveFieldType(
                 sourceType, numericsSymbols,
                 out var type, out size, out var layoutTypeName))
@@ -171,7 +175,7 @@ public class BufferLayoutModel
         }
 
         int? arrayLength = null;
-        if (array != null)
+        if (span != null)
         {
             if (!TryParseArrayLength(property, type, diagnostics, out var length)) return false;
 

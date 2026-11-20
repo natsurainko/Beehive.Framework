@@ -62,7 +62,7 @@ public class PipelineGenerator : IIncrementalGenerator
             
             context.AddSource(
                 hintName: $"{pipelineModel!.Class.ToDisplayString()}.D3D12.g.cs",
-                source: PipelineEmitter.Emit(pipelineModel, context, compilation).ToFullString());
+                source: PipelineEmitter.Emit(pipelineModel, context, compilation).BuildNode());
         });
     }
 }

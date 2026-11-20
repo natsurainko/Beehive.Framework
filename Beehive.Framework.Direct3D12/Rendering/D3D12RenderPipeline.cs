@@ -8,6 +8,10 @@ using Beehive.Framework.Runtime;
 using Silk.NET.Direct3D12;
 using Silk.NET.Maths;
 
+// ReSharper disable FieldCanBeMadeReadOnly.Global
+// ReSharper disable MemberCanBePrivate.Global
+// ReSharper disable InconsistentNaming
+
 namespace Beehive.Framework.Direct3D12.Rendering;
 
 public unsafe partial class D3D12RenderPipeline(
@@ -65,23 +69,68 @@ public unsafe partial class D3D12RenderPipeline(
         _viewport.Height = windowSize.Y;
 
         InitializeResources();
-        _heapSet = InitializeHeapSet();
         InitializeSwapChainResources();
-        InitializeDescriptors();
-        InitializeBarriers();
+        InitializePasses();
     }
 
-    protected virtual D3D12DescriptorHeapSet InitializeHeapSet() => new((ID3D12Device*)_device, rtvCount: _frameCount);
+    public void Update(in GameUpdateTime gameUpdateTime)
+    {
+        UpdatePasses(in gameUpdateTime);
+    }
 
-    protected virtual void InitializeResources() { }
+    public void Execute()
+    {
+        uint frameIndex = _swapChain.GetCurrentFrameIndex();
+        
+        _context.BeginCommand(frameIndex, out var cmd);
+        {
+            UploadResources(cmd, frameIndex);
 
-    protected virtual void InitializeDescriptors() { }
+            cmd->RSSetScissorRects(1, ref _scissor);
+            cmd->RSSetViewports(1, ref _viewport);
+        
+            fixed (ResourceBarrier* barrierPtr = _swapChainBarriers[frameIndex])
+            {
+                cmd->ResourceBarrier(1, in barrierPtr[0]);
+                ExecutePasses(cmd, _swapChainDescriptors[frameIndex].CpuHandle);
+                cmd->ResourceBarrier(1, in barrierPtr[1]);
+            }
+        }
+        _context.EndCommand();
+        _fenceValue = _context.ExecuteCommand();
+        _stagingBufferPool.Commit(_fenceValue);
+    }
+    
+    public void Resize(uint width, uint height)
+    {
+        _scissor.Max.X = unchecked((int)width);
+        _scissor.Max.Y = unchecked((int)height);
+        _viewport.Width = width;
+        _viewport.Height = height;
+        
+        ResizeSwapChainResources();
+        ResizeResources(width, height);
+    }
+    
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
 
-    protected virtual void InitializeBarriers() { }
+        DisposePasses();
+        DisposeResources();
+        
+        _heapSet.Dispose();
+        _stagingBufferPool.Dispose();
+        _context.Dispose();
+    }
+}
 
+public unsafe partial class D3D12RenderPipeline
+{
     private void InitializeSwapChainResources()
     {
-        _swapChainDescriptors = new D3D12ResourceDescriptor[_frameCount]; // Handles
+        _swapChainDescriptors = new D3D12ResourceDescriptor[_frameCount];
         _swapChainBarriers = new ResourceBarrier[_frameCount][];
         for (uint i = 0; i < _frameCount; i++)
         {
@@ -98,77 +147,6 @@ public unsafe partial class D3D12RenderPipeline(
         }
     }
     
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-
-        try
-        {
-            DisposeResources();
-        }
-        finally
-        {
-            _context.Dispose();
-            _heapSet.Dispose();
-            _stagingBufferPool.Dispose();
-        }
-    }
-    
-    protected virtual void DisposeResources() { }
-}
-
-public unsafe partial class D3D12RenderPipeline
-{
-    public virtual void Update(in GameUpdateTime gameUpdateTime) { }
-
-    public void Execute()
-    {
-        uint frameIndex = _swapChain.GetCurrentFrameIndex();
-        _context.BeginCommand(frameIndex, out var cmd);
-        UploadResources(cmd, frameIndex);
-
-        cmd->RSSetScissorRects(1, ref _scissor);
-        cmd->RSSetViewports(1, ref _viewport);
-        
-        fixed (ResourceBarrier* barrierPtr = _swapChainBarriers[frameIndex])
-        {
-            cmd->ResourceBarrier(1, in barrierPtr[0]);
-            ExecutePasses(cmd, frameIndex);
-            cmd->ResourceBarrier(1, in barrierPtr[1]);
-        }
-        
-        _context.EndCommand();
-        _fenceValue = _context.ExecuteCommand();
-        _stagingBufferPool.Commit(_fenceValue);
-    }
-
-    protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
-    
-    protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
-}
-
-public unsafe partial class D3D12RenderPipeline
-{
-    public void Resize(uint width, uint height)
-    {
-        _scissor.Max.X = unchecked((int)width);
-        _scissor.Max.Y = unchecked((int)height);
-        _viewport.Width = width;
-        _viewport.Height = height;
-        
-        ResizeSwapChainResources();
-        ResizeResources(width, height);
-        ResizeDescriptors(width, height);
-        ResizeBarriers(width, height);
-    }
-
-    protected virtual void ResizeResources(uint width, uint height) { }
-
-    protected virtual void ResizeDescriptors(uint width, uint height) { }
-
-    protected virtual void ResizeBarriers(uint width, uint height) { }
-
     private void ResizeSwapChainResources()
     {
         for (int i = 0; i < _swapChainDescriptors.Length; i++)
@@ -183,4 +161,28 @@ public unsafe partial class D3D12RenderPipeline
             ];
         }
     }
+}
+
+public unsafe partial class D3D12RenderPipeline
+{
+    protected virtual void InitializeResources() { }
+    
+    protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
+    
+    protected virtual void ResizeResources(uint width, uint height) { }
+    
+    protected virtual void DisposeResources() { }
+}
+
+public unsafe partial class D3D12RenderPipeline
+{
+    protected virtual void InitializePasses() {}
+    
+    protected virtual void UpdatePasses(in GameUpdateTime gameUpdateTime) { }
+    
+    protected virtual void ResizePasses(uint width, uint height) { }
+
+    protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList, /*uint frameIndex, */CpuDescriptorHandle backBufferHandle) { }
+    
+    protected virtual void DisposePasses() { }
 }
