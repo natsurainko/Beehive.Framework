@@ -1,6 +1,7 @@
-﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Shared.Models;
+﻿using Beehive.Framework.SourceGenerator.Shared.Models;
+using Microsoft.CodeAnalysis;
 using Nrk.SourceGenerator.Common.Extensions;
+using Nrk.SourceGenerator.Common.Helpers;
 using Nrk.SourceGenerator.Common.Node;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator.Emitters;
@@ -11,37 +12,41 @@ public static class PassEmitter
     {
         public RenderPassModel Model { get; }
         
-        public RenderPassModel.RenderTargetModel? BackBufferTarget { get; }
+        public INamedTypeSymbol Class { get; }
         
-        public RenderPassModel.DepthStencilTargetModel? DepthStencilTarget { get; }
+        public ColorTargetModel? BackBufferTarget { get; }
         
-        public PassEmitterContext(RenderPassModel model)
+        public DepthStencilTargetModel? DepthStencilTarget { get; }
+
+        public PassEmitterContext(RenderPassModel model, INamedTypeSymbol classSymbol)
         {
             Model = model;
+            Class = classSymbol;
+            DepthStencilTarget = model.Targets.DepthStencilTarget;
             
-            DepthStencilTarget = model.Targets.FirstOrDefault(target => target is RenderPassModel.DepthStencilTargetModel)
-                as RenderPassModel.DepthStencilTargetModel;
-            BackBufferTarget = model.Targets.FirstOrDefault(target =>
-                model.Parameters.TryGetValue(target.Resource, out var parameter) // BackBuffer always appears only within Parameters.
-                && parameter.ResourceType == RenderResourceType.BackBuffer);
+            var backBufferName = model.Parameters.BackBuffer?.Name;
+            BackBufferTarget = backBufferName is null
+                ? null
+                : model.Targets.ColorTargets.FirstOrDefault(target => target.Resource == backBufferName);
         }
     }
     
-    public static FileGenerationNode Emit(RenderPassModel model)
+    public static FileGenerationNode Emit(RenderPassModel model, GeneratorRunningContext runningContext)
     {
-        PassEmitterContext emitterContext = new(model);
+        var classSymbol = runningContext.GetSymbol(model.Class);
+        PassEmitterContext emitterContext = new(model, classSymbol);
         
-        return model.Class.GenPartialClassFile(b => b
+        return classSymbol.GenPartialClassFile(b => b
                 .AddNode(
                     ClassNode(
-                        model.Class.InstanceConstructors
+                        classSymbol.InstanceConstructors
                             .Single()
                             .BuildPrimaryConstructorForwarding("D3D12"),
                         keywords: ["public", "unsafe", "sealed", "partial"]
                     )
-                    .AddNodes(Fields(model))
+                    .AddNodes(Fields(emitterContext))
                     .AddSpanLine()
-                    .AddNodes(Properties(model))
+                    .AddNodes(Properties(emitterContext))
                     .AddSpanLine()
                     .AddNodes(Methods(emitterContext))
                 )
@@ -58,28 +63,31 @@ public static class PassEmitter
             );
     }
 
-    private static IEnumerable<IGenerationNode> Fields(RenderPassModel model)
+    private static IEnumerable<IGenerationNode> Fields(PassEmitterContext context)
     {
+        var model = context.Model;
+
         // 1. Compiled Shader Resource Constant
-        foreach (var shaderModel in model.Shaders)
+        foreach (var shaderModel in model.Shaders.Items)
         {
-            yield return FieldExpressionNode($"{shaderModel.Type}ShaderResourceName", "string",
-                expression: $"\"{model.Class.ToDisplayString()}.{shaderModel.Type}.dxil\"",
+            yield return FieldExpressionNode($"{shaderModel.Stage}ShaderResourceName", "string",
+                expression: $"\"{context.Class.ToDisplayString()}.{shaderModel.Stage}.dxil\"",
                 keywords: ["public", "constant"]);
         }
         yield return SpanLineNode();
         
         // 2. CpuDescriptorHandle[] _targetHandles for RenderTargets
-        if (!model.Targets.IsEmpty)
+        int targetCount = model.Targets.Count;
+        if (targetCount > 0)
         {
             yield return FieldExpressionNode("_targetHandles", "CpuDescriptorHandle[]",
-                expression: $"new CpuDescriptorHandle[{model.Targets.Length}]",
+                expression: $"new CpuDescriptorHandle[{targetCount}]",
                 keywords: ["private", "readonly"]);
         }
         yield return SpanLineNode();
         
         // 3. ID3D12PipelineState & ID3D12RootSignature for SetPipelineState()
-        if (model.Type != RenderPassType.Common)
+        if (model.Type != RenderPassKindModel.Common)
         {
             yield return FieldExpressionNode("_pipelineState", "ComPtr<ID3D12PipelineState>",
                 expression: "default", keywords: "private");
@@ -88,37 +96,34 @@ public static class PassEmitter
         }
     }
 
-    private static IEnumerable<IGenerationNode> Properties(RenderPassModel model)
+    private static IEnumerable<IGenerationNode> Properties(PassEmitterContext context)
     {
-        // 1. Parameters
-        foreach (var parameterModel in model.Parameters.Values)
+        var parameters = context.Model.Parameters;
+
+        // BackBuffer is not exposed as a backend property.
+
+        // 1. Texture2D parameters
+        foreach (var parameterModel in parameters.Textures)
         {
-            // Do not generate backend properties for BackBuffer
-            if (parameterModel is RenderPassModel.BackBufferParameterModel) continue;
-            
-            string propertyType = parameterModel switch
-            {
-                RenderPassModel.ConstantBufferParameterModel constantBufferModel => "new " + GetConstantBufferType(constantBufferModel),
-                RenderPassModel.StructuredBufferParameterModel structuredBufferModel => "new " + GetStructuredBufferType(structuredBufferModel),
-                _ => "object"
-            };
-
-            string setter = parameterModel switch
-            {
-                RenderPassModel.ConstantBufferParameterModel or
-                RenderPassModel.StructuredBufferParameterModel => $"set {{ field = value; base.{parameterModel.Name} = value; }}",
-                _ => "set;"
-            };
-
-            yield return PropertyWithAccessorsNode(parameterModel.Name, propertyType,
-                setter: setter, keywords: "public");
+            yield return PropertyWithAccessorsNode(parameterModel.Name, "object",
+                setter: "set;", keywords: "public");
         }
 
-        // 2. Resources
-        // foreach (var resourceModel in model.Resources.Values)
-        // {
-        //     
-        // }
+        // 2. ConstantBuffer parameters
+        foreach (var parameterModel in parameters.ConstantBuffers)
+        {
+            yield return PropertyWithAccessorsNode(parameterModel.Name, "new " + GetConstantBufferType(parameterModel),
+                setter: $"set {{ field = value; base.{parameterModel.Name} = value; }}", keywords: "public");
+        }
+
+        // 3. StructuredBuffer parameters
+        foreach (var parameterModel in parameters.StructuredBuffers)
+        {
+            yield return PropertyWithAccessorsNode(parameterModel.Name, "new " + GetStructuredBufferType(parameterModel),
+                setter: $"set {{ field = value; base.{parameterModel.Name} = value; }}", keywords: "public");
+        }
+
+        // Resources are intentionally not emitted here yet.
     }
 
     private static IEnumerable<IGenerationNode> Methods(PassEmitterContext context)
@@ -170,11 +175,12 @@ public static class PassEmitter
                 if (context.BackBufferTarget is not null)
                     yield return LineNode($"_targetHandles[Targets.{context.BackBufferTarget.Resource}] = backBufferHandle;");
                 
-                int possibleRtvHandleCount = context.Model.Targets.Length - 1;
+                int targetCount = context.Model.Targets.Count;
+                int possibleRtvHandleCount = targetCount - 1;
                 (int rtvHandleCount, string dsvHandlePtr) = (context.DepthStencilTarget is not null) switch
                 {
                     true => (possibleRtvHandleCount, possibleRtvHandleCount == 0 ? "handles" : $"handles + {possibleRtvHandleCount}"),
-                    _ => (context.Model.Targets.Length, "null")
+                    _ => (targetCount, "null")
                 };
 
                 yield return LineNode("context.SetTargets(_targetHandles);");
@@ -183,7 +189,7 @@ public static class PassEmitter
                     .AddNode(LineNode($"cmd->OMSetRenderTargets({rtvHandleCount}, handles, false, {dsvHandlePtr});"));
 
                 // 2. Prepare PipelineState
-                if (context.Model.Type != RenderPassType.Common)
+                if (context.Model.Type != RenderPassKindModel.Common)
                 {
                     yield return LineNode("cmd->SetPipelineState(_pipelineState);");
                     yield return LineNode("cmd->SetGraphicsRootSignature(_rootSignature);");
@@ -200,7 +206,7 @@ public static class PassEmitter
         {
             IEnumerable<IGenerationNode> Statements()
             {
-                if (context.Model.Type != RenderPassType.Common)
+                if (context.Model.Type != RenderPassKindModel.Common)
                 {
                     yield return LineNode("_pipelineState.Dispose();");
                     yield return LineNode("_pipelineState = default;");
@@ -241,14 +247,15 @@ public static class PassEmitter
     private static IEnumerable<IGenerationNode> InitializePipelineStateStatements(PassEmitterContext context)
     {
         #region 1. Load Shader Bytecode
-        if (!context.Model.Shaders.IsEmpty)
+        var shaders = context.Model.Shaders.Items;
+        if (shaders.Count > 0)
         {
             yield return LineNode("var assembly = GetType().Assembly;");
-            foreach (var shaderModel in context.Model.Shaders)
+            foreach (var shaderModel in shaders)
             {
                 yield return LineNode(
-                    $"byte[] {$"{shaderModel.Type}ShaderByte".ToVariableName()} = " +
-                    $"ShaderResources.ReadFromAssembly(assembly, {shaderModel.Type}ShaderResourceName);"
+                    $"byte[] {$"{shaderModel.Stage}ShaderByte".ToVariableName()} = " +
+                    $"ShaderResources.ReadFromAssembly(assembly, {shaderModel.Stage}ShaderResourceName);"
                 );
             }
             
@@ -258,7 +265,7 @@ public static class PassEmitter
 
         #region 2. Create GraphicsPipelineStateDesc
         {
-            yield return LineNode("GraphicsPipelineStateDesc pipelineStateDesc = new()");
+            yield return LineNode("GraphicsPipelineStateDesc pipelineStateDesc = new();");
             yield return LineNode("pipelineStateDesc.PRootSignature        = _rootSignature;");
             yield return LineNode("pipelineStateDesc.RasterizerState       = D3D12RasterizerDesc.Default();");
             yield return LineNode("pipelineStateDesc.BlendState            = D3D12BlendDesc.Default();");
@@ -272,7 +279,7 @@ public static class PassEmitter
         #endregion
 
         #region 3. Create InputLayout
-        if (context.Model.InputLayoutClass != null)
+        if (context.Model.InputLayout is not null)
         {
             // TODO: Handle Input Layout Element
         }
@@ -285,34 +292,18 @@ public static class PassEmitter
         #region 4. Set Targets Properties
         {
             int rtvIndex = 0;
-            foreach (var targetModel in context.Model.Targets)
+            foreach (var targetModel in context.Model.Targets.ColorTargets)
             {
-                string targetFormat = null;
-                string fieldName = targetModel is RenderPassModel.ColorTargetModel
-                    ? $"RTVFormats[{rtvIndex++}]"
-                    : "DSVFormat";
-
-                if (context.Model.Parameters.TryGetValue(targetModel.Resource, out var parameter))
-                {
-                    if (parameter is RenderPassModel.BackBufferParameterModel)
-                        targetFormat = "global::Silk.NET.DXGI.Format.FormatB8G8R8A8Unorm";
-                    else if (parameter is RenderPassModel.Texture2DParameterModel texture2DParameterModel)
-                        ; // targetFormat = texture2DParameterModel.TextureFormat; // TODO:
-                    else
-                        throw new InvalidOperationException(); // TODO: Report
-                }
-                else if (context.Model.Resources.TryGetValue(targetModel.Resource, out var resource))
-                {
-                    if (resource is Texture2DModel texture2DModel)
-                        ; // targetFormat = texture2DModel.Format; // TODO:
-                    else
-                        throw new InvalidOperationException(); // TODO: Report
-                }
-                else
-                    throw new InvalidOperationException();
-
-                yield return LineNode($"pipelineStateDesc.{fieldName} = {targetFormat};");
+                string? targetFormat = ResolveTargetFormat(context.Model, targetModel.Resource);
+                yield return LineNode($"pipelineStateDesc.RTVFormats[{rtvIndex++}] = {targetFormat};");
             }
+
+            if (context.Model.Targets.DepthStencilTarget is { } depthStencilTarget)
+            {
+                string? targetFormat = ResolveTargetFormat(context.Model, depthStencilTarget.Resource);
+                yield return LineNode($"pipelineStateDesc.DSVFormat = {targetFormat};");
+            }
+
             yield return LineNode($"pipelineStateDesc.NumRenderTargets = {rtvIndex};");
 
             if (context.DepthStencilTarget is null)
@@ -328,18 +319,18 @@ public static class PassEmitter
         #region 5. Compile PipelineState
         {
             List<IGenerationNode> setFieldStatements = [];
-            foreach (var shaderModel in context.Model.Shaders)
+            foreach (var shaderModel in shaders)
             {
-                string prefix = shaderModel.Type switch
+                string prefix = shaderModel.Stage switch
                 {
-                    RenderShaderType.Vertex  => "VS",
-                    RenderShaderType.Pixel   => "PS",
-                    RenderShaderType.Compute => "CS",
+                    ShaderStage.Vertex  => "VS",
+                    ShaderStage.Pixel   => "PS",
+                    ShaderStage.Compute => "CS",
                     _ => throw new ArgumentOutOfRangeException() // Never Reach
                 };
 
                 string ptrVariableName = $"{prefix.ToLowerInvariant()}BytePtr";
-                string variableName    = $"{shaderModel.Type}ShaderByte".ToVariableName();
+                string variableName    = $"{shaderModel.Stage}ShaderByte".ToVariableName();
                 
                 yield return LineNode($"fixed (byte* {ptrVariableName} = {variableName})");
                 
@@ -347,11 +338,25 @@ public static class PassEmitter
                     $"pipelineStateDesc.{prefix} = new ShaderBytecode {{ PShaderBytecode = {ptrVariableName}, BytecodeLength = (nuint){variableName}.Length }};"
                 ));
             }
-                
+
             yield return BlockNode(string.Empty)
                 .AddNodes(setFieldStatements)
                 .AddLine("SilkMarshal.ThrowHResult(device->CreateGraphicsPipelineState(ref pipelineStateDesc, out _pipelineState));");
         }
         #endregion
+    }
+
+    private static string? ResolveTargetFormat(RenderPassModel model, string resource)
+    {
+        if (model.Parameters.BackBuffer is { } backBuffer && backBuffer.Name == resource)
+            return "global::Silk.NET.DXGI.Format.FormatB8G8R8A8Unorm";
+
+        if (model.Parameters.Textures.Any(texture => texture.Name == resource))
+            return null; // TODO: Resolve texture format
+
+        if (model.Resources.Textures.Any(texture => texture.Id == resource))
+            return null; // TODO: Resolve texture format
+
+        throw new InvalidOperationException($"Resource '{resource}' is not declared by the pass.");
     }
 }

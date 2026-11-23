@@ -1,5 +1,5 @@
-﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Shared.Models;
+﻿using Beehive.Framework.SourceGenerator.Shared.Models;
+using Microsoft.CodeAnalysis;
 using Nrk.SourceGenerator.Common.Extensions;
 using Nrk.SourceGenerator.Common.Node;
 
@@ -7,9 +7,9 @@ namespace Beehive.Framework.Common.SourceGenerator.Emitters;
 
 public static class PassEmitter
 {
-    public static FileGenerationNode Emit(RenderPassModel model)
+    public static FileGenerationNode Emit(RenderPassModel model, INamedTypeSymbol classSymbol)
     {
-        return model.Class.GenPartialClassFile(b => b
+        return classSymbol.GenPartialClassFile(b => b
             .AddNodes(Properties(model))
             .AddSpanLine() // Line-break formatting
             .AddNode(TargetClass(model))
@@ -22,34 +22,49 @@ public static class PassEmitter
 
     private static IEnumerable<IGenerationNode> Properties(RenderPassModel model)
     {
-        // 1. Generate IConstantBuffer & IStructuredBuffer public members
-        //    Currently ConstantBuffer and StructuredBuffer can only be imported as parameters.
-        foreach (var parameterModel in model.Parameters.Values)
+        var parameters = model.Parameters;
+
+        // 1. Generate IConstantBuffer public members
+        foreach (var constantBufferModel in parameters.ConstantBuffers)
         {
-            string? propertyType = parameterModel switch
-            {
-                RenderPassModel.ConstantBufferParameterModel constantBufferModel => GetConstantBufferType(constantBufferModel),
-                RenderPassModel.StructuredBufferParameterModel structuredBufferModel => GetStructuredBufferType(structuredBufferModel),
-                _ => null
-            };
-            
-            if (propertyType is null) continue;
-            yield return PropertyWithAccessorsNode(parameterModel.Name, propertyType,
+            yield return PropertyWithAccessorsNode(constantBufferModel.Name, GetConstantBufferType(constantBufferModel),
+                setter: "protected set;",
+                keywords: "public");
+        }
+
+        // 2. Generate IStructuredBuffer public members
+        foreach (var structuredBufferModel in parameters.StructuredBuffers)
+        {
+            yield return PropertyWithAccessorsNode(structuredBufferModel.Name, GetStructuredBufferType(structuredBufferModel),
                 setter: "protected set;",
                 keywords: "public");
         }
     }
     
-    private static IGenerationNode? TargetClass(RenderPassModel passModel)
+    private static IGenerationNode? TargetClass(RenderPassModel model)
     {
         // If Target is not included, the Target constant class will not be generated
-        if (passModel.Targets.IsEmpty) return null;
+        if (model.Targets.Count == 0) return null;
 
+        // Indexes must match the backend target-handle layout: color targets first, depth-stencil last.
         var classNode = ClassNode("Targets", "public", "static");
-        for (var index = 0; index < passModel.Targets.Length; index++)
+        var index = 0;
+
+        foreach (var colorTarget in model.Targets.ColorTargets)
         {
             classNode.AddNode(
-                FieldExpressionNode(passModel.Targets[index].Resource, "uint",
+                FieldExpressionNode(colorTarget.Resource, "uint",
+                    expression: index.ToString(),
+                    keywords: ["public", "const"])
+            );
+
+            index++;
+        }
+
+        if (model.Targets.DepthStencilTarget is not null)
+        {
+            classNode.AddNode(
+                FieldExpressionNode(model.Targets.DepthStencilTarget.Resource, "uint",
                     expression: index.ToString(),
                     keywords: ["public", "const"])
             );

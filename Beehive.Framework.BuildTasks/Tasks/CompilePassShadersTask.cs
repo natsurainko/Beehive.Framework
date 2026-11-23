@@ -1,14 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using Beehive.Framework.SourceGenerator.Shared.Helpers;
-using Beehive.Framework.SourceGenerator.Shared.Models;
+﻿using System.Diagnostics;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
-using Microsoft.CodeAnalysis.Text;
+using Nrk.SourceGenerator.Common.Extensions;
+using Task = Microsoft.Build.Utilities.Task;
 
-namespace Beehive.Framework.BuildTasks;
+namespace Beehive.Framework.BuildTasks.Tasks;
 
 public sealed class CompilePassShadersTask : Task
 {
@@ -46,31 +44,34 @@ public sealed class CompilePassShadersTask : Task
             foreach (var source in Sources)
             {
                 var passPath = ResolveProjectPath(source.ItemSpec);
-                var text = SourceText.From(File.ReadAllText(passPath));
-                var (document, exception) = XmlHelper.TryParse(text.ToString());
-                XmlFile xmlFile = (passPath, text, document, exception);
 
-                if (xmlFile.Exception is not null)
+                XDocument document;
+                try
+                {
+                    document = XDocument.Parse(File.ReadAllText(passPath), LoadOptions.SetLineInfo);
+                }
+                catch (XmlException exception)
                 {
                     Log.LogError(null, null, null, passPath,
-                        xmlFile.Exception.LineNumber, xmlFile.Exception.LinePosition, 0, 0,
-                        "{0}", xmlFile.Exception.Message);
+                        exception.LineNumber, exception.LinePosition, 0, 0,
+                        "{0}", exception.Message);
                     return false;
                 }
 
-                var root = xmlFile.Document?.Root
+                var root = document.Root
                     ?? throw new InvalidOperationException($"Missing XML root: {passPath}");
 
                 if (root.Name.LocalName != "RenderPass")
                     throw new InvalidOperationException($"Expected RenderPass root: {passPath}");
 
-                var passClass = root.MustAttribute("Class");
+                var passClass = root.Attribute("Class")?.Value.Trim().TrimGlobalPrefix()
+                    ?? throw new InvalidOperationException($"Missing RenderPass Class: {passPath}");
 
-                foreach (var shader in ReadShaders(xmlFile))
+                foreach (var shader in ReadShaders(document))
                 {
                     // Shared naming convention for the build task and generated accessors:
-                    // {XML Class}.{RenderShaderType}.dxil
-                    var name = $"{passClass}.{shader.Type}";
+                    // {XML Class}.{Stage}.dxil
+                    var name = $"{passClass}.{shader.Stage}";
                     if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                         name.Contains("/") || name.Contains("\\"))
                         throw new InvalidOperationException($"Invalid shader name: {name}");
@@ -80,7 +81,7 @@ public sealed class CompilePassShadersTask : Task
 
                     var shaderPath = ResolveProjectPath(shader.Source);
                     var outputPath = Path.Combine(outputDirectory, name + ".dxil");
-                    var profile = GetProfile(shader.Type);
+                    var profile = GetProfile(shader.Stage);
 
                     // Never treat an old output as the result of this compilation.
                     File.Delete(outputPath);
@@ -118,9 +119,25 @@ public sealed class CompilePassShadersTask : Task
         }
     }
 
-    private static IEnumerable<RenderShaderModel> ReadShaders(XmlFile xmlFile)
+    private enum ShaderStage
     {
-        var root = xmlFile.Document!.Root!;
+        Vertex,
+        Pixel,
+        Compute
+    }
+
+    private sealed class ShaderSource
+    {
+        public ShaderStage Stage { get; set; }
+
+        public string Source { get; set; } = "";
+
+        public string EntryPoint { get; set; } = "";
+    }
+
+    private static IEnumerable<ShaderSource> ReadShaders(XDocument document)
+    {
+        var root = document.Root!;
         var ns = root.Name.Namespace;
         var shaders = root.Element(ns + "RenderPass.Shaders");
         if (shaders is null) yield break;
@@ -130,17 +147,31 @@ public sealed class CompilePassShadersTask : Task
             if (element.Name.Namespace != ns)
                 throw new InvalidOperationException($"Unexpected shader namespace: {element.Name}");
 
-            yield return RenderShaderModel.TryParse(xmlFile, element)
-                ?? throw new InvalidOperationException($"Unknown shader element: {element.Name}");
+            ShaderStage stage = element.Name.LocalName switch
+            {
+                "VertexShader" => ShaderStage.Vertex,
+                "PixelShader" => ShaderStage.Pixel,
+                "ComputeShader" => ShaderStage.Compute,
+                _ => throw new InvalidOperationException($"Unknown shader element: {element.Name}")
+            };
+
+            yield return new ShaderSource
+            {
+                Stage = stage,
+                Source = element.Attribute("Source")?.Value.Trim()
+                         ?? throw new InvalidOperationException($"Missing shader Source: {element.Name}"),
+                EntryPoint = element.Attribute("EntryPoint")?.Value.Trim()
+                             ?? throw new InvalidOperationException($"Missing shader EntryPoint: {element.Name}")
+            };
         }
     }
 
-    private string GetProfile(RenderShaderType type) => type switch
+    private string GetProfile(ShaderStage stage) => stage switch
     {
-        RenderShaderType.Vertex => "vs_" + ShaderModel,
-        RenderShaderType.Pixel => "ps_" + ShaderModel,
-        RenderShaderType.Compute => "cs_" + ShaderModel,
-        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+        ShaderStage.Vertex => "vs_" + ShaderModel,
+        ShaderStage.Pixel => "ps_" + ShaderModel,
+        ShaderStage.Compute => "cs_" + ShaderModel,
+        _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null)
     };
 
     private string ResolveProjectPath(string path) => Path.GetFullPath(Path.Combine(

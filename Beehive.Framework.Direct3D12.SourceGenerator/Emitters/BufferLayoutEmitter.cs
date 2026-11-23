@@ -1,5 +1,5 @@
-﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Shared.Models;
+﻿using Beehive.Framework.SourceGenerator.Shared.Models;
+using Microsoft.CodeAnalysis;
 using Nrk.SourceGenerator.Common.Extensions;
 using Nrk.SourceGenerator.Common.Node;
 
@@ -57,7 +57,6 @@ public static class BufferLayoutEmitter
         }
     }
     
-
     private static BlockGenerationNode ConstantBufferWrapper(INamedTypeSymbol symbol, BufferLayoutModel model)
     {
         return ClassNode($"ConstantBufferWrapper : {symbol.Name}, ID3D12ConstantBufferData<Layout>", keywords: ["public", "sealed"])

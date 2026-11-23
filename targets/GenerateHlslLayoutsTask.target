@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <BufferLayoutsEnable Condition="'$(BufferLayoutsEnable)' == ''">true</BufferLayoutsEnable>
-        <BufferLayoutsTaskAssembly Condition="'$(BufferLayoutsTaskAssembly)' == ''">$(MSBuildThisFileDirectory)Beehive.Framework.BuildTasks.dll</BufferLayoutsTaskAssembly>
+        <BufferLayoutsTaskAssembly Condition="'$(BufferLayoutsTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks\Beehive.Framework.BuildTasks.dll</BufferLayoutsTaskAssembly>
 
         <BufferLayoutsOutputDirectory Condition="'$(BufferLayoutsOutputDirectory)' == ''">$(IntermediateOutputPath)Shaders\Generated</BufferLayoutsOutputDirectory>
         <BufferLayoutsOutputFile Condition="'$(BufferLayoutsOutputFile)' == ''">$(BufferLayoutsOutputDirectory)\BufferLayouts.hlsli</BufferLayoutsOutputFile>
@@ -9,7 +9,7 @@
     </PropertyGroup>
 
     <UsingTask
-        TaskName="Beehive.Framework.BuildTasks.GenerateHlslLayoutsTask"
+        TaskName="Beehive.Framework.BuildTasks.Tasks.GenerateHlslLayoutsTask"
         AssemblyFile="$(BufferLayoutsTaskAssembly)" />
 
     <Target Name="GenerateHlslLayoutsTaskTarget"

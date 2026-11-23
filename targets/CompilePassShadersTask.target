@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <PassShadersEnable Condition="'$(PassShadersEnable)' == ''">true</PassShadersEnable>
-        <PassShadersTaskAssembly Condition="'$(PassShadersTaskAssembly)' == ''">$(MSBuildThisFileDirectory)Beehive.Framework.BuildTasks.dll</PassShadersTaskAssembly>
+        <PassShadersTaskAssembly Condition="'$(PassShadersTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks\Beehive.Framework.BuildTasks.dll</PassShadersTaskAssembly>
         <PassShadersDxcPath Condition="'$(PassShadersDxcPath)' == ''">dxc.exe</PassShadersDxcPath>
         <PassShadersShaderModel Condition="'$(PassShadersShaderModel)' == ''">6_0</PassShadersShaderModel>
         <!-- Set to GenerateHlslLayoutsTaskTarget when shaders use generated layouts. -->
@@ -9,7 +9,7 @@
     </PropertyGroup>
 
     <UsingTask
-        TaskName="Beehive.Framework.BuildTasks.CompilePassShadersTask"
+        TaskName="Beehive.Framework.BuildTasks.Tasks.CompilePassShadersTask"
         AssemblyFile="$(PassShadersTaskAssembly)" />
 
     <Target Name="CompilePassShadersTaskTarget"

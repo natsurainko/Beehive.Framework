@@ -1,5 +1,6 @@
 # Custom
 .idea
+targets/BuildTasks/
 targets/Beehive.Framework.BuildTasks.dll
 /Beehive.Framework.Demo/Shaders/Generated
 

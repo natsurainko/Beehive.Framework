@@ -1,8 +1,9 @@
 ﻿using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Text;
-using Beehive.Framework.SourceGenerator.Shared;
-using Beehive.Framework.SourceGenerator.Shared.Helpers;
 using Beehive.Framework.SourceGenerator.Shared.Models;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Beehive.Framework.BuildTasks.Emitters;
 
@@ -10,7 +11,7 @@ public static class HlslLayoutEmitter
 {
     public static string Emit(Compilation compilation)
     {
-        var numericsSymbols = Constants.GetNumericsSymbols(compilation);
+        var numericsSymbols = BufferLayoutModel.GetNumericsSymbols(compilation);
 
         var layoutTypes = GetLayoutTypes(compilation);
         var ordered = TopologicalSort(layoutTypes);
@@ -59,7 +60,7 @@ public static class HlslLayoutEmitter
 
     private static bool HasLayoutAttribute(INamedTypeSymbol type) =>
         type.GetAttributes().Any(attribute =>
-            attribute.AttributeClass?.ToDisplayString() == Constants.BufferLayoutQualifiedAttributeName);
+            attribute.AttributeClass?.ToDisplayString() == BufferLayoutModel.BufferLayoutQualifiedAttributeName);
 
     private static List<INamedTypeSymbol> TopologicalSort(List<INamedTypeSymbol> types)
     {
@@ -107,7 +108,7 @@ public static class HlslLayoutEmitter
     {
         if (!emitted.Add(type.Name)) return;
 
-        var model = BufferLayoutModel.Parse(type, numericsSymbols, new DiagnosticsCollection());
+        var model = BufferLayoutModel.Parse(type, numericsSymbols);
         sb.AppendLine($"struct {model.Name}");
         sb.AppendLine("{");
 

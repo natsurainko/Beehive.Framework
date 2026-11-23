@@ -1,0 +1,12 @@
+<Project>
+  <!-- Compile shared sources into the analyzer: Roslyn does not probe arbitrary analyzer dependencies. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**/*.cs"
+             Exclude="$(MSBuildThisFileDirectory)obj/**/*.cs;$(MSBuildThisFileDirectory)bin/**/*.cs"
+             Link="Shared/%(RecursiveDir)%(Filename)%(Extension)"
+             Visible="false" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../schema.xsd"
+                      LogicalName="Beehive.Framework.SourceGenerator.Shared.schema.xsd"
+                      Visible="false" />
+  </ItemGroup>
+</Project>

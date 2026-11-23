@@ -1,9 +1,9 @@
-﻿using System.IO;
-using Beehive.Framework.BuildTasks.Emitters;
+﻿using Beehive.Framework.BuildTasks.Emitters;
 using Microsoft.Build.Framework;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Beehive.Framework.BuildTasks;
+namespace Beehive.Framework.BuildTasks.Tasks;
 
 public sealed class GenerateHlslLayoutsTask : Microsoft.Build.Utilities.Task
 {

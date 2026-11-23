@@ -1,8 +1,9 @@
-﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Shared.Graph;
-using Beehive.Framework.SourceGenerator.Shared.Helpers;
+﻿using System.Collections.Immutable;
 using Beehive.Framework.SourceGenerator.Shared.Models;
+using Beehive.Framework.SourceGenerator.Shared.Graph;
+using Microsoft.CodeAnalysis;
 using Nrk.SourceGenerator.Common.Extensions;
+using Nrk.SourceGenerator.Common.Helpers;
 using Nrk.SourceGenerator.Common.Node;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator.Emitters;
@@ -15,35 +16,53 @@ public static class PipelineEmitter
 
         public ImmutableArray<RenderPassNode> SortedNodes { get; } = [];
 
-        public ImmutableArray<RenderPassNode> UpdatableNodes { get; }
+        public ImmutableArray<RenderPassNode> UpdatableNodes { get; } = [];
         
         public RenderPipelineModel Model { get; }
         
-        public PipelineEmitterContext(RenderPipelineModel model, SourceProductionContext context, Compilation compilation)
-        {
-            DiagnosticsCollection diagnostics = new();
-            
-            var graph = RenderPipelineGraphBuilder.Build(model, diagnostics);
-            var sorted = graph.TryTopologicalSort(diagnostics, out var topologicalSort);
-            var valid = diagnostics.Diagnose(context);
-            if (!sorted || !valid || topologicalSort.IsEmpty) return;
+        public INamedTypeSymbol Class { get; }
 
+        public ImmutableDictionary<string, RenderPassModel> Definitions { get; }
+
+        public ImmutableDictionary<string, RenderResourceModel> ResourcesById { get; }
+
+        public PipelineEmitterContext(
+            RenderPipelineModel model,
+            ImmutableDictionary<string, RenderPassModel> definitions,
+            GeneratorRunningContext runningContext)
+        {
             Model = model;
+            Class = runningContext.GetSymbol(model.Class);
+            Definitions = definitions;
+            ResourcesById = model.Resources.Items
+                .ToImmutableDictionary(resource => resource.Id, resource => resource, StringComparer.Ordinal);
+
+            var graph = RenderPipelineGraphBuilder.Build(model);
+            if (!graph.TryTopologicalSort(out var topologicalSort) || topologicalSort.IsEmpty) return;
+
             SortedNodes = topologicalSort;
             ShouldGenerateMembers = true;
             
-            var updateInterface = compilation.GetTypeByMetadataName("Beehive.Framework.Runtime.IGameUpdate");
+            var updateInterface = runningContext.GetSymbol("Beehive.Framework.Runtime.IGameUpdate");
             UpdatableNodes = SortedNodes
-                .Where(n => n.Pass.Definition.Class.IsInterfaceImplemented(updateInterface))
+                .Where(node =>
+                {
+                    var definition = Definitions[node.Id];
+                    var definitionClass = runningContext.GetSymbol(definition.Class);
+                    return definitionClass.IsInterfaceImplemented(updateInterface);
+                })
                 .ToImmutableArray();
         }
     }
     
-    public static FileGenerationNode Emit(RenderPipelineModel model, SourceProductionContext context, Compilation compilation)
+    public static FileGenerationNode Emit(
+        RenderPipelineModel model,
+        ImmutableDictionary<string, RenderPassModel> definitions,
+        GeneratorRunningContext runningContext)
     {
-        PipelineEmitterContext emitterContext = new(model, context, compilation);
+        PipelineEmitterContext emitterContext = new(model, definitions, runningContext);
         
-        return model.Class.GenPartialClassFile(b => b
+        return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
                     ClassNode("D3D12(IGraphicsSurface graphicsSurface, IRenderer renderer, D3D12GraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
                               " : D3D12RenderPipeline(graphicsSurface, renderer, graphicsDevice)", keywords: ["public", "sealed", "unsafe"])
@@ -81,7 +100,7 @@ public static class PipelineEmitter
                     keywords: "public"
                 ),
                 MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
-                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedName()}.D3D12>(serviceProvider)",
+                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.D3D12>(serviceProvider)",
                     keywords: "public"
                 )
             );
@@ -107,7 +126,7 @@ public static class PipelineEmitter
         // 1. Declared Render Passes
         foreach (var node in context.SortedNodes)
         {
-            string fieldType = $"{node.Pass.Definition.Class.GetQualifiedName()}.D3D12";
+            string fieldType = $"{context.Definitions[node.Id].Class.GetQualifiedTypeName()}.D3D12";
 
             yield return FieldExpressionNode(node.Id.ToFieldName(), fieldType,
                 expression: $"ActivatorUtilities.CreateInstance<{fieldType}>(serviceProvider)",
@@ -117,15 +136,15 @@ public static class PipelineEmitter
         yield return SpanLineNode();
         
         // 2. Pipeline Resources
-        foreach (var resourceModel in context.Model.Resources.Values)
+        foreach (var resourceModel in context.Model.Resources.Items)
         {
             // Do not generate backend fields for BackBuffer
-            if (resourceModel is BackBufferModel) continue;
+            if (resourceModel is BackBufferResourceModel) continue;
             
             string fieldType = resourceModel switch
             {
-                ConstantBufferModel constantBufferModel => GetConstantBufferType(constantBufferModel),
-                StructuredBufferModel structuredBufferModel => GetStructuredBufferType(structuredBufferModel),
+                ConstantBufferResourceModel constantBufferModel => GetConstantBufferType(constantBufferModel),
+                StructuredBufferResourceModel structuredBufferModel => GetStructuredBufferType(structuredBufferModel),
                 _ => "object"
             };
 
@@ -145,15 +164,15 @@ public static class PipelineEmitter
             IEnumerable<IGenerationNode> Statements()
             {
                 // 1. Initialize Pipeline Resources
-                foreach (var resourceModel in context.Model.Resources.Values)
+                foreach (var resourceModel in context.Model.Resources.Items)
                 {
                     switch (resourceModel)
                     {
-                        case ConstantBufferModel:
+                        case ConstantBufferResourceModel:
                             yield return LineNode(
                                 $"{resourceModel.Id.ToFieldName()} = new ((ID3D12Device*)_device, _frameCount);");
                             break;
-                        case StructuredBufferModel structuredBufferModel:
+                        case StructuredBufferResourceModel structuredBufferModel:
                             yield return LineNode(
                                 $"{resourceModel.Id.ToFieldName()} = new ((ID3D12Device*)_device, {structuredBufferModel.Count});");
                             break;
@@ -176,11 +195,11 @@ public static class PipelineEmitter
         {
             IEnumerable<IGenerationNode> Statements()
             {
-                foreach (var resourceModel in context.Model.Resources.Values)
+                foreach (var resourceModel in context.Model.Resources.Items)
                 {
-                    if (resourceModel is ConstantBufferModel)
+                    if (resourceModel is ConstantBufferResourceModel)
                         yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(frameIndex);");
-                    else if (resourceModel is StructuredBufferModel)
+                    else if (resourceModel is StructuredBufferResourceModel)
                         yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(commandList, _stagingBufferPool);");
                 }
             }
@@ -202,9 +221,9 @@ public static class PipelineEmitter
         {
             IEnumerable<IGenerationNode> Statements()
             {
-                foreach (var resourceModel in context.Model.Resources.Values)
+                foreach (var resourceModel in context.Model.Resources.Items)
                 {
-                    if (resourceModel is BackBufferModel) continue;
+                    if (resourceModel is BackBufferResourceModel) continue;
                     yield return LineNode($"{resourceModel.Id.ToFieldName()}.Dispose();");
                 }
             }
@@ -227,12 +246,12 @@ public static class PipelineEmitter
                 {
                     string fieldName = node.Id.ToFieldName();
                     
-                    foreach (var bindingModel in node.Pass.Bindings.Values)
+                    foreach (var bindingModel in node.Pass.Bindings.ResourceBindings)
                     {
-                        if (bindingModel.Resource != null)
+                        if (bindingModel.Resource is not null)
                         {
-                            if (!context.Model.Resources.TryGetValue(bindingModel.Resource, out var resourceModel)) continue;
-                            if (resourceModel is BackBufferModel) continue;
+                            if (!context.ResourcesById.TryGetValue(bindingModel.Resource, out var resourceModel)) continue;
+                            if (resourceModel is BackBufferResourceModel) continue;
 
                             yield return LineNode($"{fieldName}.{bindingModel.Name} = {resourceModel.Id.ToFieldName()};");
                             continue;
@@ -268,9 +287,10 @@ public static class PipelineEmitter
                 foreach (var node in context.SortedNodes)
                 {
                     string fieldName = node.Id.ToFieldName();
-                    var hasBackBufferTarget = node.Pass.Definition.Targets.Any(target =>
-                        node.Pass.Definition.Parameters.TryGetValue(target.Resource, out var parameter)
-                        && parameter.ResourceType == RenderResourceType.BackBuffer);
+                    var definition = context.Definitions[node.Id];
+                    var backBufferName = definition.Parameters.BackBuffer?.Name;
+                    var hasBackBufferTarget = backBufferName is not null &&
+                        definition.Targets.Items.Any(target => target.Resource == backBufferName);
                     
                     List<string> arguments = ["commandList", "_context"];
                     if (hasBackBufferTarget) arguments.Add("backBufferHandle");
@@ -297,6 +317,5 @@ public static class PipelineEmitter
         #endregion
         
         #endregion
-
     }
 }

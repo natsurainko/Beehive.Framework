@@ -1,8 +1,5 @@
-﻿using System.Collections.Generic;
-using System.Threading;
-using Beehive.Framework.SourceGenerator.Shared.Diagnostics;
-using Beehive.Framework.SourceGenerator.Shared.Helpers;
-using static Beehive.Framework.SourceGenerator.Shared.Constants;
+﻿using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
 
 namespace Beehive.Framework.SourceGenerator.Shared.Models;
 
@@ -18,6 +15,25 @@ public enum FieldTypeKind
 
 public class BufferLayoutModel
 {
+    public const string BufferLayoutQualifiedAttributeName = "Beehive.Framework.Generating.Rendering.BufferLayoutAttribute";
+    public const string BufferArrayLengthQualifiedAttributeName = "Beehive.Framework.Generating.Rendering.BufferArrayLengthAttribute";
+
+    public static readonly (string Key, string MetadataName, FieldTypeKind Kind, int Size)[] BufferFieldValueTypes =
+    [
+        ("float", "System.Single", FieldTypeKind.Float, 4),
+        ("float2", "System.Numerics.Vector2", FieldTypeKind.Vector2, 8),
+        ("float3", "System.Numerics.Vector3", FieldTypeKind.Vector3, 12),
+        ("float4", "System.Numerics.Vector4", FieldTypeKind.Vector4, 16),
+        ("matrix4x4", "System.Numerics.Matrix4x4", FieldTypeKind.Matrix4x4, 64)
+    ];
+
+    public static ImmutableDictionary<string, INamedTypeSymbol> GetNumericsSymbols(Compilation compilation)
+    {
+        return BufferFieldValueTypes.ToImmutableDictionary(
+            type => type.Key,
+            type => compilation.GetTypeByMetadataName(type.MetadataName)!);
+    }
+
     public string Name { get; set; } = null!;
 
     public BufferFieldModel[] Fields { get; set; } = [];
@@ -41,7 +57,6 @@ public class BufferLayoutModel
     public static BufferLayoutModel Parse(
         INamedTypeSymbol typeSymbol,
         ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
-        DiagnosticsCollection diagnostics,
         CancellationToken cancellationToken = default)
     {
         var properties = GetOrderedProperties(typeSymbol);
@@ -57,7 +72,7 @@ public class BufferLayoutModel
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!TryParseField(property, numericsSymbols, diagnostics, cancellationToken, 
+            if (!TryParseField(property, numericsSymbols, cancellationToken,
                     out var field, out var size)) continue;
 
             var startsNewRow =
@@ -128,7 +143,6 @@ public class BufferLayoutModel
     private static bool TryParseField(
         IPropertySymbol property,
         ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
-        DiagnosticsCollection diagnostics,
         CancellationToken cancellationToken,
         out BufferFieldModel field,
         out int size)
@@ -142,7 +156,7 @@ public class BufferLayoutModel
             property.ReturnsByRefReadonly ||
             property.Name == "Layout")
         {
-            return ReportError(diagnostics, property, "This property cannot be represented as a layout field.");
+            return false;
         }
         
         var span = property.Type as INamedTypeSymbol;
@@ -158,10 +172,7 @@ public class BufferLayoutModel
                 sourceType, numericsSymbols,
                 out var type, out size, out var layoutTypeName))
         {
-            return ReportError(
-                diagnostics, property,
-                $"Type '{sourceType.ToDisplayString()}' is not supported. " +
-                "Use float, Vector2/3/4, Matrix4x4, or a [BufferLayout] class.");
+            return false;
         }
 
         if (type == FieldTypeKind.Layout &&
@@ -171,13 +182,13 @@ public class BufferLayoutModel
                 new HashSet<ISymbol>(SymbolEqualityComparer.Default),
                 cancellationToken))
         {
-            return ReportError(diagnostics, property, "BufferLayout types cannot contain recursive layout references.");
+            return false;
         }
 
         int? arrayLength = null;
         if (span != null)
         {
-            if (!TryParseArrayLength(property, type, diagnostics, out var length)) return false;
+            if (!TryParseArrayLength(property, type, out var length)) return false;
 
             arrayLength = length;
         }
@@ -228,13 +239,12 @@ public class BufferLayoutModel
     private static bool TryParseArrayLength(
         IPropertySymbol property,
         FieldTypeKind elementType,
-        DiagnosticsCollection diagnostics,
         out int length)
     {
         length = 0;
 
         if (elementType is not (FieldTypeKind.Vector4 or FieldTypeKind.Matrix4x4 or FieldTypeKind.Layout))
-            return ReportError(diagnostics, property, "Array elements must be Vector4, Matrix4x4, or a [BufferLayout] class.");
+            return false;
 
         var attribute = property.GetAttributes().FirstOrDefault(attribute =>
             attribute.AttributeClass?.ToDisplayString() == BufferArrayLengthQualifiedAttributeName);
@@ -244,7 +254,7 @@ public class BufferLayoutModel
             attribute.ConstructorArguments[0].Value is not int value ||
             value <= 0)
         {
-            return ReportError(diagnostics, property, "Arrays require [BufferArrayLength(N)] with N > 0.");
+            return false;
         }
 
         length = value;
@@ -287,15 +297,4 @@ public class BufferLayoutModel
     
     private static bool HasLayoutAttribute(INamedTypeSymbol type) => type
         .GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == BufferLayoutQualifiedAttributeName);
-    
-    private static bool ReportError(DiagnosticsCollection diagnostics, ISymbol symbol, string message)
-    {
-        diagnostics.Report(
-            BufferLayoutDiagnostics.InvalidLayout,
-            symbol.Locations.FirstOrDefault(location => location.IsInSource) ?? Location.None,
-            $"{symbol.ToDisplayString()}: {message}"
-        );
-
-        return false;
-    }
 }

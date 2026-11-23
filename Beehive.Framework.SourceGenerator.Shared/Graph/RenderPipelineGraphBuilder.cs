@@ -1,63 +1,51 @@
-﻿using Beehive.Framework.SourceGenerator.Shared.Diagnostics;
-using Beehive.Framework.SourceGenerator.Shared.Helpers;
+﻿using System.Collections.Immutable;
 using Beehive.Framework.SourceGenerator.Shared.Models;
 
 namespace Beehive.Framework.SourceGenerator.Shared.Graph;
 
 public static class RenderPipelineGraphBuilder
 {
-    public static RenderPipelineGraph Build(RenderPipelineModel pipeline, DiagnosticsCollection diagnostics)
+    public static RenderPipelineGraph Build(RenderPipelineModel pipeline)
     {
-        var nodes = pipeline.Passes.Values
-            .ToImmutableDictionary(
-                pass => pass.Id,
-                pass => new RenderPassNode { Pass = pass });
-        
+        var nodes = new Dictionary<string, RenderPassNode>(StringComparer.Ordinal);
+
+        foreach (var pass in pipeline.Passes.RenderPasses)
+            nodes[pass.Id] = new RenderPassNode { Pass = pass };
+
         var edges = ImmutableArray.CreateBuilder<RenderPassEdge>();
 
         foreach (var node in nodes.Values)
         {
-            foreach (var dependency in node.Pass.Dependencies)
-            {
-                AddEdge(dependency.Pass, node, dependency, "Pass");
-            }
-            
-            foreach (var binding in node.Pass.Bindings.Values)
-            {
-                if (binding.Resource != null ||
-                    binding.SourcePass == null ||
-                    binding.Output == null)
-                    continue; // Never Reach
+            foreach (var dependency in node.Pass.Dependencies.PassDependencies)
+                AddEdge(dependency.Pass, node);
 
-                AddEdge(binding.SourcePass, node, binding, "SourcePass");
+            foreach (var binding in node.Pass.Bindings.ResourceBindings)
+            {
+                if (binding.Resource is not null ||
+                    binding.SourcePass is null ||
+                    binding.Output is null)
+                    continue;
+
+                AddEdge(binding.SourcePass, node);
             }
         }
-        
+
         return new RenderPipelineGraph
         {
             Pipeline = pipeline,
-            Nodes = nodes,
+            Nodes = nodes.ToImmutableDictionary(StringComparer.Ordinal),
             Edges = edges.ToImmutable()
         };
-        
-        void AddEdge(string sourceId, RenderPassNode target, BaseXmlModel declaration, string attributeName)
-        {
-            if (!nodes.TryGetValue(sourceId, out var source))
-            {
-                diagnostics.ReportAt(
-                    RenderGraphDiagnostics.PassNotFound,
-                    declaration.XmlFile,
-                    declaration.XElement.Attribute(attributeName),
-                    target.Id, sourceId);
 
-                return;
-            }
+        // References are validated by the analyzers; skip invalid edges defensively.
+        void AddEdge(string sourceId, RenderPassNode target)
+        {
+            if (!nodes.TryGetValue(sourceId, out var source)) return;
 
             edges.Add(new RenderPassEdge
             {
                 Source = source,
-                Target = target,
-                Declaration = declaration
+                Target = target
             });
         }
     }

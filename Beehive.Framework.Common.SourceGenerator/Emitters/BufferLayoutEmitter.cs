@@ -1,5 +1,5 @@
-﻿using System.Collections.Generic;
-using Beehive.Framework.SourceGenerator.Shared.Models;
+﻿using Beehive.Framework.SourceGenerator.Shared.Models;
+using Microsoft.CodeAnalysis;
 using Nrk.SourceGenerator.Common.Extensions;
 using Nrk.SourceGenerator.Common.Node;
 

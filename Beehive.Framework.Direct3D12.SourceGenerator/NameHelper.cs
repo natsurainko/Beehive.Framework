@@ -6,32 +6,29 @@ namespace Beehive.Framework.Direct3D12.SourceGenerator;
 public static class NameHelper
 {
     public static string GetPipelineProviderType(RenderPipelineModel model)
+        => $"{model.Class.GetQualifiedTypeName()}.D3D12Provider";
+
+    public static string GetConstantBufferType(ConstantBufferParameterModel constantBufferModel)
+        => GetConstantBufferType(constantBufferModel.Class);
+
+    public static string GetStructuredBufferType(StructuredBufferParameterModel structuredBufferModel)
+        => GetStructuredBufferType(structuredBufferModel.Class);
+
+    public static string GetConstantBufferType(ConstantBufferResourceModel constantBufferModel)
+        => GetConstantBufferType(constantBufferModel.Class);
+
+    public static string GetStructuredBufferType(StructuredBufferResourceModel structuredBufferModel)
+        => GetStructuredBufferType(structuredBufferModel.Class);
+
+    private static string GetConstantBufferType(string className)
     {
-        string typeFullName = model.Class.GetQualifiedName();
-        return $"{typeFullName}.D3D12Provider";
-    }
-    
-    public static string GetConstantBufferType(RenderPassModel.ConstantBufferParameterModel constantBufferModel)
-    {
-        string typeFullName = constantBufferModel.Class.GetQualifiedName();
+        string typeFullName = className.GetQualifiedTypeName();
         return $"D3D12ConstantBuffer<{typeFullName}.D3D12.ConstantBufferWrapper, {typeFullName}.Layout>";
     }
-    
-    public static string GetStructuredBufferType(RenderPassModel.StructuredBufferParameterModel structuredBufferModel)
+
+    private static string GetStructuredBufferType(string className)
     {
-        string typeFullName = structuredBufferModel.Class.GetQualifiedName();
-        return $"D3D12StructuredBuffer<{typeFullName}.D3D12.StructuredBufferWrapper, {typeFullName}.Layout>";
-    }
-    
-    public static string GetConstantBufferType(ConstantBufferModel constantBufferModel)
-    {
-        string typeFullName = constantBufferModel.Class.GetQualifiedName();
-        return $"D3D12ConstantBuffer<{typeFullName}.D3D12.ConstantBufferWrapper, {typeFullName}.Layout>";
-    }
-    
-    public static string GetStructuredBufferType(StructuredBufferModel structuredBufferModel)
-    {
-        string typeFullName = structuredBufferModel.Class.GetQualifiedName();
+        string typeFullName = className.GetQualifiedTypeName();
         return $"D3D12StructuredBuffer<{typeFullName}.D3D12.StructuredBufferWrapper, {typeFullName}.Layout>";
     }
 }

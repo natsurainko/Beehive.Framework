@@ -5,12 +5,12 @@ namespace Beehive.Framework.Common.SourceGenerator;
 
 public static class NameHelper
 {
-    public static string GetConstantBufferType(RenderPassModel.ConstantBufferParameterModel constantBufferModel)
-        => $"IConstantBuffer<{constantBufferModel.Class.GetQualifiedName()}>";
+    public static string GetConstantBufferType(ConstantBufferParameterModel constantBufferModel)
+        => $"IConstantBuffer<{constantBufferModel.Class.GetQualifiedTypeName()}>";
 
-    public static string GetStructuredBufferType(RenderPassModel.StructuredBufferParameterModel structuredBufferModel)
-        => $"IStructuredBuffer<{structuredBufferModel.Class.GetQualifiedName()}>";
-    
+    public static string GetStructuredBufferType(StructuredBufferParameterModel structuredBufferModel)
+        => $"IStructuredBuffer<{structuredBufferModel.Class.GetQualifiedTypeName()}>";
+
     public static string GetBufferLayoutFieldType(BufferLayoutModel.BufferFieldModel field)
     {
         return field.Type switch
