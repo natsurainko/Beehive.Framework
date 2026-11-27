@@ -2,6 +2,7 @@
 using Beehive.Framework.SourceGenerator.Shared.Models;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Nrk.SourceGenerator.Common.Extensions;
 using Nrk.SourceGenerator.Common.Helpers;
 
 namespace Beehive.Framework.Direct3D12.SourceGenerator.Generators;
@@ -26,7 +27,7 @@ public class BufferLayoutGenerator : IIncrementalGenerator
             {
                 var model = BufferLayoutModel.Parse(
                     typeSymbol,
-                    BufferLayoutModel.GetNumericsSymbols(compilation),
+                    runningContext.GetNumericsSymbols(),
                     runningContext.CancellationToken);
 
                 runningContext.SourceProductionContext.AddSource(

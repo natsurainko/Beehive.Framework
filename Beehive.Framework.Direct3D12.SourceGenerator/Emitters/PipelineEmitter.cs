@@ -12,6 +12,8 @@ public static class PipelineEmitter
 {
     private class PipelineEmitterContext
     {
+        private readonly HashSet<string> _directUpdatePasses = new(StringComparer.Ordinal);
+        
         public bool ShouldGenerateMembers { get; }
 
         public ImmutableArray<RenderPassNode> SortedNodes { get; } = [];
@@ -25,6 +27,8 @@ public static class PipelineEmitter
         public ImmutableDictionary<string, RenderPassModel> Definitions { get; }
 
         public ImmutableDictionary<string, RenderResourceModel> ResourcesById { get; }
+
+        public bool CanCallUpdateDirectly(string passId) => _directUpdatePasses.Contains(passId);
 
         public PipelineEmitterContext(
             RenderPipelineModel model,
@@ -52,6 +56,14 @@ public static class PipelineEmitter
                     return definitionClass.IsInterfaceImplemented(updateInterface);
                 })
                 .ToImmutableArray();
+
+            var updateMethod = updateInterface.GetMembers("Update").OfType<IMethodSymbol>().FirstOrDefault();
+            foreach (var node in UpdatableNodes)
+            {
+                var definitionClass = runningContext.GetSymbol(Definitions[node.Id].Class);
+                if (definitionClass.IsPublicImplicitImplementation(updateMethod))
+                    _directUpdatePasses.Add(node.Id);
+            }
         }
     }
     
@@ -163,6 +175,8 @@ public static class PipelineEmitter
         {
             IEnumerable<IGenerationNode> Statements()
             {
+                yield return LineNode("uint frameCount = (uint)_frameContexts.Length;");
+                
                 // 1. Initialize Pipeline Resources
                 foreach (var resourceModel in context.Model.Resources.Items)
                 {
@@ -170,11 +184,11 @@ public static class PipelineEmitter
                     {
                         case ConstantBufferResourceModel:
                             yield return LineNode(
-                                $"{resourceModel.Id.ToFieldName()} = new ((ID3D12Device*)_device, _frameCount);");
+                                $"{resourceModel.Id.ToFieldName()} = new((ID3D12Device*)_device, frameCount);");
                             break;
                         case StructuredBufferResourceModel structuredBufferModel:
                             yield return LineNode(
-                                $"{resourceModel.Id.ToFieldName()} = new ((ID3D12Device*)_device, {structuredBufferModel.Count});");
+                                $"{resourceModel.Id.ToFieldName()} = new((ID3D12Device*)_device, {structuredBufferModel.Count});");
                             break;
                     }
                     // TODO: Create other pipeline resources
@@ -182,7 +196,7 @@ public static class PipelineEmitter
                 
                 // 2. Initialize DescriptorHeapSet
                 // TODO:
-                yield return LineNode("_heapSet = new((ID3D12Device*)_device, rtvCount: _frameCount);");
+                yield return LineNode("_heapSet = new((ID3D12Device*)_device, rtvCount: frameCount);");
             }
 
             yield return MethodNode("void InitializeResources()", keywords)
@@ -191,20 +205,20 @@ public static class PipelineEmitter
         }
         #endregion
 
-        #region override void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex)
+        #region override void UploadResources(ref readonly FrameContext frameContext)
         {
             IEnumerable<IGenerationNode> Statements()
             {
                 foreach (var resourceModel in context.Model.Resources.Items)
                 {
                     if (resourceModel is ConstantBufferResourceModel)
-                        yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(frameIndex);");
+                        yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(frameContext.FrameIndex);");
                     else if (resourceModel is StructuredBufferResourceModel)
-                        yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(commandList, _stagingBufferPool);");
+                        yield return LineNode($"{resourceModel.Id.ToFieldName()}.Upload(_cmd, _stagingBufferPool);");
                 }
             }
             
-            yield return MethodNode("void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex)", keywords)
+            yield return MethodNode("void UploadResources(ref readonly FrameContext frameContext)", keywords)
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }
@@ -273,14 +287,15 @@ public static class PipelineEmitter
         #region override void UpdatePasses(in GameUpdateTime gameUpdateTime)
         {
             yield return MethodNode("void UpdatePasses(in GameUpdateTime gameUpdateTime)", keywords)
-                .AddLines(context.UpdatableNodes.Select(n =>
-                    $"((IGameUpdate){n.Id.ToFieldName()}).Update(in gameUpdateTime);"
+                .AddLines(context.UpdatableNodes.Select(n => context.CanCallUpdateDirectly(n.Id)
+                    ? $"{n.Id.ToFieldName()}.Update(in gameUpdateTime);"
+                    : $"((IGameUpdate){n.Id.ToFieldName()}).Update(in gameUpdateTime);"
                 ));
             yield return SpanLineNode();
         }
         #endregion
 
-        #region override void ExecutePasses(ID3D12GraphicsCommandList5* commandList, CpuDescriptorHandle backBufferHandle)
+        #region override void ExecutePasses(ref readonly FrameContext frameContext)
         {
             IEnumerable<IGenerationNode> Statements()
             {
@@ -292,15 +307,14 @@ public static class PipelineEmitter
                     var hasBackBufferTarget = backBufferName is not null &&
                         definition.Targets.Items.Any(target => target.Resource == backBufferName);
                     
-                    List<string> arguments = ["commandList", "_context"];
-                    if (hasBackBufferTarget) arguments.Add("backBufferHandle");
+                    List<string> arguments = ["_cmd"];
+                    if (hasBackBufferTarget) arguments.Add("frameContext.BackBufferHandle");
                     
-                    yield return LineNode($"{fieldName}.PrepareBeforeExecute({string.Join(", ", arguments)});");
-                    yield return LineNode($"((IRenderPass){fieldName}).Execute(_context);");
+                    yield return LineNode($"{fieldName}.ExecutePass({string.Join(", ", arguments)});");
                 }
             }
             
-            yield return MethodNode("void ExecutePasses(ID3D12GraphicsCommandList5* commandList, CpuDescriptorHandle backBufferHandle)", keywords)
+            yield return MethodNode("void ExecutePasses(ref readonly FrameContext frameContext)", keywords)
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }

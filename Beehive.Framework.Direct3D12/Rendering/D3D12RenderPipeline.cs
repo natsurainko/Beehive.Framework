@@ -1,4 +1,5 @@
 ﻿using Beehive.Framework.Direct3D12.Graphics;
+using Beehive.Framework.Direct3D12.Graphics.Command;
 using Beehive.Framework.Direct3D12.Graphics.Descriptor;
 using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Direct3D12.Rendering.Buffers;
@@ -23,18 +24,18 @@ public unsafe partial class D3D12RenderPipeline(
     protected readonly D3D12GraphicsSurface _graphicsSurface = (D3D12GraphicsSurface)graphicsSurface;
     protected readonly D3D12Renderer _renderer = (D3D12Renderer)renderer;
 
+    protected ID3D12Device10* _device;
+    protected ID3D12GraphicsCommandList5* _cmd;
+    
+    protected D3D12CommandQueue _directQueue = null!;
+    protected D3D12CommandList _commandList = null!;
     protected DXGISwapChain _swapChain = null!;
+    protected FrameContext[] _frameContexts = null!;
+    
     protected D3D12DescriptorHeapSet _heapSet = null!;
-    protected D3D12RenderPassContext _context = null!;
     protected D3D12StagingBufferPool _stagingBufferPool = null!;
 
-    protected ID3D12Device10* _device;
-
-    protected uint _frameCount;
     protected ulong _fenceValue;
-
-    protected D3D12ResourceDescriptor[] _swapChainDescriptors = [];
-    private ResourceBarrier[][] _swapChainBarriers = [];
     
     protected Box2D<int> _scissor = new(new Vector2D<int>(0, 0), new Vector2D<int>(0, 0));
     protected Viewport _viewport = new()
@@ -52,15 +53,21 @@ public unsafe partial class D3D12RenderPipeline(
     public void Initialize()
     {
         _swapChain = _graphicsSurface.SwapChain;
-        _context = new D3D12RenderPassContext(
-            _graphicsDevice,
-            _renderer.DirectCommandQueue,
-            _swapChain.GetFrameCount()
-        );
-
+        _directQueue = _renderer.DirectCommandQueue;
+        _commandList = _graphicsDevice.CreateCommandList(CommandListType.Direct);
+        
         _device = _graphicsDevice.GetDevice();
-        _frameCount = _swapChain.GetFrameCount();
-        _stagingBufferPool = new D3D12StagingBufferPool((ID3D12Device*)_device, _renderer.DirectCommandQueue);
+        _cmd = _commandList.GetD3D12GraphicsCommandList();
+        
+        _frameContexts = new FrameContext[_swapChain.GetFrameCount()];
+        for (uint i = 0; i < _frameContexts.Length; i++)
+        {
+            ref FrameContext ctx = ref _frameContexts[i];
+            ctx.FrameIndex = i;
+            ctx.CommandAllocator = _graphicsDevice.CreateCommandAllocator(CommandListType.Direct);
+        }
+        
+        _stagingBufferPool = new D3D12StagingBufferPool((ID3D12Device*)_device, _directQueue);
 
         var windowSize = _swapChain.GetFrameSize();
         _scissor.Max.X = unchecked((int)windowSize.X);
@@ -80,24 +87,24 @@ public unsafe partial class D3D12RenderPipeline(
 
     public void Execute()
     {
-        uint frameIndex = _swapChain.GetCurrentFrameIndex();
+        ref var ctx = ref _frameContexts[_swapChain.GetCurrentFrameIndex()];
         
-        _context.BeginCommand(frameIndex, out var cmd);
+        _commandList.BeginCommand(ctx.CommandAllocator);
         {
-            UploadResources(cmd, frameIndex);
+            UploadResources(ref ctx);
 
-            cmd->RSSetScissorRects(1, ref _scissor);
-            cmd->RSSetViewports(1, ref _viewport);
+            _cmd->RSSetScissorRects(1, ref _scissor);
+            _cmd->RSSetViewports(1, ref _viewport);
         
-            fixed (ResourceBarrier* barrierPtr = _swapChainBarriers[frameIndex])
+            fixed (ResourceBarrier* barrierPtr = ctx.BackBufferBarriers)
             {
-                cmd->ResourceBarrier(1, in barrierPtr[0]);
-                ExecutePasses(cmd, _swapChainDescriptors[frameIndex].CpuHandle);
-                cmd->ResourceBarrier(1, in barrierPtr[1]);
+                _cmd->ResourceBarrier(1, in barrierPtr[0]);
+                ExecutePasses(ref ctx);
+                _cmd->ResourceBarrier(1, in barrierPtr[1]);
             }
         }
-        _context.EndCommand();
-        _fenceValue = _context.ExecuteCommand();
+        _commandList.EndCommand();
+        _fenceValue = _directQueue.ExecuteCommandList((ID3D12CommandList*)_cmd);
         _stagingBufferPool.Commit(_fenceValue);
     }
     
@@ -122,7 +129,14 @@ public unsafe partial class D3D12RenderPipeline(
         
         _heapSet.Dispose();
         _stagingBufferPool.Dispose();
-        _context.Dispose();
+
+        for (int i = 0; i < _frameContexts.Length; i++)
+        {
+            ref FrameContext ctx = ref _frameContexts[i];
+            ctx.CommandAllocator.Dispose();
+        }
+        
+        _commandList.Dispose();
     }
 }
 
@@ -130,16 +144,18 @@ public unsafe partial class D3D12RenderPipeline
 {
     private void InitializeSwapChainResources()
     {
-        _swapChainDescriptors = new D3D12ResourceDescriptor[_frameCount];
-        _swapChainBarriers = new ResourceBarrier[_frameCount][];
-        for (uint i = 0; i < _frameCount; i++)
+        for (uint i = 0; i < _frameContexts.Length; i++)
         {
             var swapChainBuffer = _swapChain.GetBuffer(i);
             var swapChainBufferPtr = swapChainBuffer.GetResource();
+            
             _heapSet[DescriptorHeapType.Rtv].Allocate(out var cpuHandle, out _);
             _device->CreateRenderTargetView(swapChainBufferPtr, null, cpuHandle);
-            _swapChainDescriptors[i] = new D3D12ResourceDescriptor(swapChainBuffer, cpuHandle, null, DescriptorHeapType.Rtv);
-            _swapChainBarriers[i] =
+            
+            ref FrameContext ctx = ref _frameContexts[i];
+            ctx.BackBufferResource = swapChainBuffer;
+            ctx.BackBufferHandle = cpuHandle;
+            ctx.BackBufferBarriers = 
             [
                 D3D12ResourceBarrier.Transition(swapChainBufferPtr, ResourceStates.Present, ResourceStates.RenderTarget),
                 D3D12ResourceBarrier.Transition(swapChainBufferPtr, ResourceStates.RenderTarget, ResourceStates.Present)
@@ -149,15 +165,16 @@ public unsafe partial class D3D12RenderPipeline
     
     private void ResizeSwapChainResources()
     {
-        for (int i = 0; i < _swapChainDescriptors.Length; i++)
+        for (uint i = 0; i < _frameContexts.Length; i++)
         {
-            var (resource, cpuHandle, _, _) =  _swapChainDescriptors[i];
-            var resourcePtr = resource.GetResource();
-            _device->CreateRenderTargetView(resourcePtr, null, cpuHandle);
-            _swapChainBarriers[i] =
+            ref FrameContext ctx = ref _frameContexts[i];
+            var swapChainBufferPtr = ctx.BackBufferResource.GetResource();
+            
+            _device->CreateRenderTargetView(swapChainBufferPtr, null, ctx.BackBufferHandle);
+            ctx.BackBufferBarriers =
             [
-                D3D12ResourceBarrier.Transition(resourcePtr, ResourceStates.Present, ResourceStates.RenderTarget),
-                D3D12ResourceBarrier.Transition(resourcePtr, ResourceStates.RenderTarget, ResourceStates.Present)
+                D3D12ResourceBarrier.Transition(swapChainBufferPtr, ResourceStates.Present, ResourceStates.RenderTarget),
+                D3D12ResourceBarrier.Transition(swapChainBufferPtr, ResourceStates.RenderTarget, ResourceStates.Present)
             ];
         }
     }
@@ -167,7 +184,7 @@ public unsafe partial class D3D12RenderPipeline
 {
     protected virtual void InitializeResources() { }
     
-    protected virtual void UploadResources(ID3D12GraphicsCommandList5* commandList, uint frameIndex) { }
+    protected virtual void UploadResources(ref readonly FrameContext frameContext) { }
     
     protected virtual void ResizeResources(uint width, uint height) { }
     
@@ -182,7 +199,21 @@ public unsafe partial class D3D12RenderPipeline
     
     protected virtual void ResizePasses(uint width, uint height) { }
 
-    protected virtual void ExecutePasses(ID3D12GraphicsCommandList5* commandList, /*uint frameIndex, */CpuDescriptorHandle backBufferHandle) { }
+    protected virtual void ExecutePasses(ref readonly FrameContext frameContext) { }
     
     protected virtual void DisposePasses() { }
+}
+
+public unsafe partial class D3D12RenderPipeline
+{
+    protected struct FrameContext
+    {
+        public uint FrameIndex;
+        
+        public CpuDescriptorHandle BackBufferHandle;
+        public ResourceBarrier[] BackBufferBarriers;
+        public DXGISwapChainBuffer BackBufferResource;
+
+        public D3D12CommandAllocator CommandAllocator;
+    }
 }

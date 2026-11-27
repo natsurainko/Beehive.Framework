@@ -347,7 +347,7 @@ public sealed class RenderPassModel
 
     /// <summary>Vertex input layout.</summary>
     [XmlElement("RenderPass.InputLayout", Order = 2)]
-    public InputLayoutModel? InputLayout { get; set; }
+    public RenderPassInputLayoutModel? InputLayout { get; set; }
 
     /// <summary>Shader pipeline.</summary>
     [XmlElement("RenderPass.Shaders", Order = 3)]
@@ -435,7 +435,7 @@ public sealed class RenderPassResourcesModel
 }
 
 /// <summary>Vertex input layout descriptor.</summary>
-public sealed class InputLayoutModel
+public sealed class RenderPassInputLayoutModel
 {
     /// <summary>Fully-qualified CLR type name.</summary>
     [XmlAttribute("Class")]

@@ -34,15 +34,21 @@ public sealed class GenerateHlslLayoutsTask : Microsoft.Build.Utilities.Task
             var references = References.Select(item =>
                 MetadataReference.CreateFromFile(item.GetMetadata("FullPath")));
             var compilation = CSharpCompilation.Create(
-                "BufferLayoutAnalysis",
+                "GenerateHlslLayoutsAnalysis",
                 trees,
                 references,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
             Directory.CreateDirectory(OutputDirectory);
+            
             File.WriteAllText(
                 Path.Combine(OutputDirectory, "BufferLayouts.hlsli"),
-                HlslLayoutEmitter.Emit(compilation));
+                HlslBufferLayoutEmitter.Emit(compilation)
+            );
+            File.WriteAllText(
+                Path.Combine(OutputDirectory, "InputLayouts.hlsli"),
+                HlslInputLayoutEmitter.Emit(compilation)
+            );
 
             return true;
         }

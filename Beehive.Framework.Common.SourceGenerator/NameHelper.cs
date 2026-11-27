@@ -15,11 +15,11 @@ public static class NameHelper
     {
         return field.Type switch
         {
-            FieldTypeKind.Float => "float",
-            FieldTypeKind.Vector2 => "Vector2",
-            FieldTypeKind.Vector3 => "Vector3",
-            FieldTypeKind.Vector4 => "Vector4",
-            FieldTypeKind.Matrix4x4 => "Matrix4x4",
+            "float" => "float",
+            "float2" => "Vector2",
+            "float3" => "Vector3",
+            "float4" => "Vector4",
+            "matrix4x4" => "Matrix4x4",
             _ => $"global::{field.LayoutTypeName}.Layout"
         };
     }

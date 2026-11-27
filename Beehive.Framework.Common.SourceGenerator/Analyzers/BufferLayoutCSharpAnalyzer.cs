@@ -31,7 +31,7 @@ public sealed class BufferLayoutCSharpAnalyzer : DiagnosticAnalyzer
                 BufferLayoutModel.BufferLayoutQualifiedAttributeName);
             if (layoutAttribute is null) return;
 
-            var numericsSymbols = BufferLayoutModel.GetNumericsSymbols(compilationContext.Compilation);
+            var numericsSymbols = compilationContext.Compilation.GetNumericsSymbols();
             compilationContext.RegisterSymbolAction(
                 symbolContext => AnalyzeType(symbolContext, layoutAttribute, numericsSymbols),
                 SymbolKind.NamedType);
@@ -41,7 +41,7 @@ public sealed class BufferLayoutCSharpAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeType(
         SymbolAnalysisContext context,
         INamedTypeSymbol layoutAttribute,
-        ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols)
+        ImmutableDictionary<ITypeSymbol, string> numericsSymbols)
     {
         var type = (INamedTypeSymbol)context.Symbol;
         if (type.TypeKind != TypeKind.Class || !type.HasAttribute(layoutAttribute)) return;
@@ -60,7 +60,7 @@ public sealed class BufferLayoutCSharpAnalyzer : DiagnosticAnalyzer
     private static bool TryValidateField(
         IPropertySymbol property,
         INamedTypeSymbol layoutAttribute,
-        ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
+        ImmutableDictionary<ITypeSymbol, string> numericsSymbols,
         CancellationToken cancellationToken,
         out string error)
     {
@@ -92,7 +92,7 @@ public sealed class BufferLayoutCSharpAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        if (type == FieldTypeKind.Layout &&
+        if (type == "layout" &&
             ContainsCycle(
                 (INamedTypeSymbol)sourceType,
                 layoutAttribute,
@@ -106,7 +106,7 @@ public sealed class BufferLayoutCSharpAnalyzer : DiagnosticAnalyzer
 
         if (span != null)
         {
-            if (type is not (FieldTypeKind.Vector4 or FieldTypeKind.Matrix4x4 or FieldTypeKind.Layout))
+            if (type is not ("float4" or "matrix4x4" or "layout"))
             {
                 error = "Array elements must be Vector4, Matrix4x4, or a [BufferLayout] class.";
                 return false;
@@ -131,26 +131,17 @@ public sealed class BufferLayoutCSharpAnalyzer : DiagnosticAnalyzer
     private static bool TryResolveFieldType(
         ITypeSymbol sourceType,
         INamedTypeSymbol layoutAttribute,
-        ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
-        out FieldTypeKind type)
+        ImmutableDictionary<ITypeSymbol, string> numericsSymbols,
+        out string? type)
     {
-        type = default;
-
-        foreach (var valueType in BufferLayoutModel.BufferFieldValueTypes)
-        {
-            if (numericsSymbols.TryGetValue(valueType.Key, out var numericType) &&
-                SymbolEqualityComparer.Default.Equals(sourceType, numericType))
-            {
-                type = valueType.Kind;
-                return true;
-            }
-        }
-
+        type = null;
+        
+        if (numericsSymbols.TryGetValue(sourceType, out type)) return true;
         if (sourceType is not INamedTypeSymbol { TypeKind: TypeKind.Class } layoutType ||
             !layoutType.HasAttribute(layoutAttribute))
             return false;
 
-        type = FieldTypeKind.Layout;
+        type = "layout";
         return true;
     }
 

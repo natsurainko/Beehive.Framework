@@ -3,36 +3,10 @@ using Microsoft.CodeAnalysis;
 
 namespace Beehive.Framework.SourceGenerator.Shared.Models;
 
-public enum FieldTypeKind
-{
-    Float,
-    Vector2,
-    Vector3,
-    Vector4,
-    Matrix4x4,
-    Layout
-}
-
 public class BufferLayoutModel
 {
     public const string BufferLayoutQualifiedAttributeName = "Beehive.Framework.Generating.Rendering.BufferLayoutAttribute";
     public const string BufferArrayLengthQualifiedAttributeName = "Beehive.Framework.Generating.Rendering.BufferArrayLengthAttribute";
-
-    public static readonly (string Key, string MetadataName, FieldTypeKind Kind, int Size)[] BufferFieldValueTypes =
-    [
-        ("float", "System.Single", FieldTypeKind.Float, 4),
-        ("float2", "System.Numerics.Vector2", FieldTypeKind.Vector2, 8),
-        ("float3", "System.Numerics.Vector3", FieldTypeKind.Vector3, 12),
-        ("float4", "System.Numerics.Vector4", FieldTypeKind.Vector4, 16),
-        ("matrix4x4", "System.Numerics.Matrix4x4", FieldTypeKind.Matrix4x4, 64)
-    ];
-
-    public static ImmutableDictionary<string, INamedTypeSymbol> GetNumericsSymbols(Compilation compilation)
-    {
-        return BufferFieldValueTypes.ToImmutableDictionary(
-            type => type.Key,
-            type => compilation.GetTypeByMetadataName(type.MetadataName)!);
-    }
 
     public string Name { get; set; } = null!;
 
@@ -41,8 +15,11 @@ public class BufferLayoutModel
     public class BufferFieldModel
     {
         public string Name { get; set; } = null!;
-        
-        public FieldTypeKind Type { get; set; }
+
+        /// <summary>
+        /// float, float2, float3, float4, matrix4x4, layout
+        /// </summary>
+        public string Type { get; set; } = null!;
         
         public int? ArrayLength { get; set; }
         
@@ -50,17 +27,23 @@ public class BufferLayoutModel
         
         public bool IsPadding { get; set; }
     }
-    
-    private static readonly SymbolDisplayFormat LayoutTypeNameFormat =
-        SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted);
 
     public static BufferLayoutModel Parse(
         INamedTypeSymbol typeSymbol,
-        ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
+        ImmutableDictionary<ITypeSymbol, string> numericsSymbols,
         CancellationToken cancellationToken = default)
     {
         var properties = GetOrderedProperties(typeSymbol);
         
+        List<BufferFieldModel> parsedFields = [];
+        foreach (var property in properties)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (TryParseField(property, numericsSymbols, out var field))
+                parsedFields.Add(field);
+        }
+
         List<BufferFieldModel> fields = [];
         HashSet<string> names = new( properties.Select(property => property.Name), StringComparer.Ordinal);
 
@@ -68,27 +51,38 @@ public class BufferLayoutModel
         int paddingIndex = 0;
         int rowUsed = 0;
 
-        foreach (var property in properties)
+        for (var index = 0; index < parsedFields.Count; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            var field = parsedFields[index];
 
-            if (!TryParseField(property, numericsSymbols, cancellationToken,
-                    out var field, out var size)) continue;
-
-            var startsNewRow =
-                field.ArrayLength.HasValue ||
-                field.Type is FieldTypeKind.Layout or FieldTypeKind.Matrix4x4 or FieldTypeKind.Vector4;
-
-            if (startsNewRow || rowUsed + size > rowSize)
+            // These types always occupy whole rows. The previous iteration has already patched
+            // the row up to a 16-byte boundary, so they can be added directly.
+            if (StartsNewRow(field))
             {
-                AddPadding((rowSize - rowUsed) % rowSize);
+                fields.Add(field);
+                continue;
+            }
+
+            var size = GetNumericsTypeSize(field.Type);
+            if (rowUsed + size > rowSize)
+            {
+                AddPadding(rowSize - rowUsed);
                 rowUsed = 0;
             }
 
             fields.Add(field);
-            rowUsed = startsNewRow ? 0 : (rowUsed + size) % rowSize;
+            rowUsed += size;
+
+            // Consume the remaining bytes of this row immediately so the next iteration is aligned.
+            if (index + 1 == parsedFields.Count ||
+                StartsNewRow(parsedFields[index + 1]) ||
+                rowUsed + GetNumericsTypeSize(parsedFields[index + 1].Type) > rowSize)
+            {
+                AddPadding(rowSize - rowUsed);
+                rowUsed = 0;
+            }
         }
-        
+
         AddPadding(fields.Count == 0 ? rowSize : (rowSize - rowUsed) % rowSize);
 
         var model = new BufferLayoutModel
@@ -98,6 +92,10 @@ public class BufferLayoutModel
         };
 
         return model;
+
+        static bool StartsNewRow(BufferFieldModel field) =>
+            field.ArrayLength.HasValue ||
+            field.Type is "layout" or "matrix4x4" or "float4";
 
         void AddPadding(int byteCount)
         {
@@ -113,7 +111,7 @@ public class BufferLayoutModel
                 fields.Add(new BufferFieldModel
                 {
                     Name = name,
-                    Type = FieldTypeKind.Float,
+                    Type = "float",
                     IsPadding = true
                 });
             }
@@ -131,24 +129,20 @@ public class BufferLayoutModel
         return typeSymbol.GetMembers()
             .OfType<IPropertySymbol>()
             .Where(property => !property.IsStatic && !property.IsImplicitlyDeclared)
-            .Select(property => (
-                Property: property,
-                Location: property.Locations.First(location => location.IsInSource)))
-            .OrderBy(item => treeOrder[item.Location.SourceTree!])
-            .ThenBy(item => item.Location.SourceSpan.Start)
-            .Select(item => item.Property)
+            .OrderBy(property =>
+            {
+                var location = property.Locations.First(location => location.IsInSource);
+                return (treeOrder[location.SourceTree!], location.SourceSpan.Start);
+            })
             .ToArray();
     }
     
     private static bool TryParseField(
         IPropertySymbol property,
-        ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
-        CancellationToken cancellationToken,
-        out BufferFieldModel field,
-        out int size)
+        ImmutableDictionary<ITypeSymbol, string> numericsSymbols,
+        out BufferFieldModel field)
     {
         field = null!;
-        size = 0;
 
         if (property.IsIndexer ||
             property.ExplicitInterfaceImplementations.Length != 0 ||
@@ -170,17 +164,7 @@ public class BufferLayoutModel
         var sourceType = span?.TypeArguments[0] ?? property.Type;
         if (!TryResolveFieldType(
                 sourceType, numericsSymbols,
-                out var type, out size, out var layoutTypeName))
-        {
-            return false;
-        }
-
-        if (type == FieldTypeKind.Layout &&
-            ContainsCycle(
-                (INamedTypeSymbol)sourceType,
-                new HashSet<ISymbol>(SymbolEqualityComparer.Default),
-                new HashSet<ISymbol>(SymbolEqualityComparer.Default),
-                cancellationToken))
+                out var type, out var layoutTypeName))
         {
             return false;
         }
@@ -206,44 +190,47 @@ public class BufferLayoutModel
     
     private static bool TryResolveFieldType(
         ITypeSymbol sourceType,
-        ImmutableDictionary<string, INamedTypeSymbol> numericsSymbols,
-        out FieldTypeKind type,
-        out int size,
+        ImmutableDictionary<ITypeSymbol, string> numericsSymbols,
+        out string type,
         out string? layoutTypeName)
     {
-        type = default;
-        size = 0;
+        type = null!;
         layoutTypeName = null;
 
-        foreach (var valueType in BufferFieldValueTypes)
+        if (numericsSymbols.TryGetValue(sourceType, out var numericType))
         {
-            if (!SymbolEqualityComparer.Default.Equals(sourceType, numericsSymbols[valueType.Key]))
-                continue;
-
-            type = valueType.Kind;
-            size = valueType.Size;
+            type = numericType;
             return true;
         }
 
         if (sourceType is not INamedTypeSymbol { TypeKind: TypeKind.Class } layoutType ||
             !HasLayoutAttribute(layoutType)) return false;
 
-        type = FieldTypeKind.Layout;
+        type = "layout";
         layoutTypeName = layoutType
             .WithNullableAnnotation(NullableAnnotation.None)
             .ToDisplayString(LayoutTypeNameFormat);
 
         return true;
     }
-    
-    private static bool TryParseArrayLength(
-        IPropertySymbol property,
-        FieldTypeKind elementType,
-        out int length)
+
+    private static int GetNumericsTypeSize(string type) => type switch
+    {
+        "float" => 4,
+        "float2" => 8,
+        "float3" => 12,
+        "float4" => 16,
+        "matrix4x4" => 64,
+        // Nested layouts are always padded to a 16-byte boundary and start a new row.
+        "layout" => 0,
+        _ => throw new InvalidOperationException($"Unknown field type '{type}'.")
+    };
+
+    private static bool TryParseArrayLength(IPropertySymbol property, string elementType, out int length)
     {
         length = 0;
 
-        if (elementType is not (FieldTypeKind.Vector4 or FieldTypeKind.Matrix4x4 or FieldTypeKind.Layout))
+        if (elementType is not ("float4" or "matrix4x4" or "layout"))
             return false;
 
         var attribute = property.GetAttributes().FirstOrDefault(attribute =>
@@ -261,39 +248,8 @@ public class BufferLayoutModel
         return true;
     }
     
-    private static bool ContainsCycle(INamedTypeSymbol type, HashSet<ISymbol> active, HashSet<ISymbol> complete, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        
-        var key = type.OriginalDefinition;
-        if (!active.Add(key)) return true;
-
-        if (complete.Contains(key))
-        {
-            active.Remove(key);
-            return false;
-        }
-
-        foreach (var property in type.GetMembers()
-                     .OfType<IPropertySymbol>()
-                     .Where(property => !property.IsStatic))
-        {
-            var nextType = property.Type is IArrayTypeSymbol array
-                ? array.ElementType
-                : property.Type;
-
-            if (nextType is INamedTypeSymbol named &&
-                HasLayoutAttribute(named) &&
-                ContainsCycle(named, active, complete, cancellationToken))
-            {
-                return true;
-            }
-        }
-
-        active.Remove(key);
-        complete.Add(key);
-        return false;
-    }
+    private static readonly SymbolDisplayFormat LayoutTypeNameFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted);
     
     private static bool HasLayoutAttribute(INamedTypeSymbol type) => type
         .GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == BufferLayoutQualifiedAttributeName);

@@ -1,41 +1,44 @@
 <Project>
     <PropertyGroup>
-        <BufferLayoutsEnable Condition="'$(BufferLayoutsEnable)' == ''">true</BufferLayoutsEnable>
-        <BufferLayoutsTaskAssembly Condition="'$(BufferLayoutsTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks\Beehive.Framework.BuildTasks.dll</BufferLayoutsTaskAssembly>
+        <LayoutsEnable Condition="'$(LayoutsEnable)' == ''">true</LayoutsEnable>
+        <LayoutsTaskAssembly Condition="'$(LayoutsTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks\Beehive.Framework.BuildTasks.dll</LayoutsTaskAssembly>
 
-        <BufferLayoutsOutputDirectory Condition="'$(BufferLayoutsOutputDirectory)' == ''">$(IntermediateOutputPath)Shaders\Generated</BufferLayoutsOutputDirectory>
-        <BufferLayoutsOutputFile Condition="'$(BufferLayoutsOutputFile)' == ''">$(BufferLayoutsOutputDirectory)\BufferLayouts.hlsli</BufferLayoutsOutputFile>
-        <BufferLayoutsCopyToOutput Condition="'$(BufferLayoutsCopyToOutput)' == ''">true</BufferLayoutsCopyToOutput>
+        <LayoutsOutputDirectory Condition="'$(LayoutsOutputDirectory)' == ''">$(MSBuildProjectDirectory)\Shaders\Generated</LayoutsOutputDirectory>
+        <BufferLayoutsOutputFile Condition="'$(BufferLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)\BufferLayouts.hlsli</BufferLayoutsOutputFile>
+        <InputLayoutsOutputFile Condition="'$(InputLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)\InputLayouts.hlsli</InputLayoutsOutputFile>
+        <LayoutsCopyToOutput Condition="'$(LayoutsCopyToOutput)' == ''">true</LayoutsCopyToOutput>
     </PropertyGroup>
 
     <UsingTask
         TaskName="Beehive.Framework.BuildTasks.Tasks.GenerateHlslLayoutsTask"
-        AssemblyFile="$(BufferLayoutsTaskAssembly)" />
+        AssemblyFile="$(LayoutsTaskAssembly)" />
 
     <Target Name="GenerateHlslLayoutsTaskTarget"
         BeforeTargets="CoreCompile"
         DependsOnTargets="ResolveReferences"
-        Condition="'$(BufferLayoutsEnable)' == 'true'"
-        Inputs="@(Compile)"
-        Outputs="$(BufferLayoutsOutputFile)">
+        Condition="'$(LayoutsEnable)' == 'true'"
+        Inputs="@(Compile);$(LayoutsTaskAssembly)"
+        Outputs="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)">
 
         <ItemGroup>
-            <BufferLayoutSource Include="@(Compile)" />
-            <BufferLayoutReference Include="@(ReferencePath)" />
+            <_LayoutSource Include="@(Compile)" />
+            <_LayoutReference Include="@(ReferencePath)" />
         </ItemGroup>
 
         <GenerateHlslLayoutsTask
-            Sources="@(BufferLayoutSource)"
-            References="@(BufferLayoutReference)"
-            OutputDirectory="$(BufferLayoutsOutputDirectory)"
+            Sources="@(_LayoutSource)"
+            References="@(_LayoutReference)"
+            OutputDirectory="$(LayoutsOutputDirectory)"
             DefineConstants="$(DefineConstants)" />
 
-        <ItemGroup Condition="'$(BufferLayoutsCopyToOutput)' == 'true'">
-            <None Include="$(BufferLayoutsOutputFile)"/>
+        <ItemGroup>
+            <FileWrites Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)" />
+            <None Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)"
+                  Condition="'$(LayoutsCopyToOutput)' == 'true'" />
         </ItemGroup>
     </Target>
 
-    <Target Name="CleanHlslBufferLayouts" AfterTargets="CoreClean">
-        <Delete Files="$(BufferLayoutsOutputFile)" />
+    <Target Name="CleanHlslLayouts" AfterTargets="CoreClean">
+        <Delete Files="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)" />
     </Target>
 </Project>

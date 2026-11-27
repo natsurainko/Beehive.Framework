@@ -93,8 +93,7 @@ public partial class RenderPassXmlAnalyzer : DiagnosticAnalyzer
             var classAttr = root.Attribute("Class");
             if (classAttr is not null)
             {
-                var symbol = context.Compilation.GetTypeByMetadataName(
-                    classAttr.Value.Trim().TrimGlobalPrefix());
+                var symbol = context.Compilation.GetTypeByMetadataName(classAttr.Value.Trim().TrimGlobalPrefix());
                 if (symbol is null)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(

@@ -1,5 +1,7 @@
 ﻿using Beehive.Framework.Rendering;
 using Beehive.Framework.Generating.Rendering;
+using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Command;
 using Beehive.Framework.Runtime;
 using Silk.NET.Maths;
 
@@ -19,10 +21,10 @@ public partial class PresentPass : IRenderPass, IGameUpdate
         // _clearColor.Z = (float)(0.5 + 0.5 * Math.Sin(phase + offset * 2.0));
     }
     
-    public void Execute(IRenderPassContext context)
+    public void Execute<TRecorder>(TRecorder recorder) where TRecorder : struct, ICommandRecorder
     {
-        // context.ClearColorTarget(Targets.BackBuffer, in _clearColor);
-        context.SetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
-        context.DrawInstanced(3, 1, 0, 0);
+        // recorder.ClearColorTarget(Targets.BackBuffer, in _clearColor);
+        recorder.SetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+        recorder.DrawInstanced(3, 1, 0, 0);
     }
 }

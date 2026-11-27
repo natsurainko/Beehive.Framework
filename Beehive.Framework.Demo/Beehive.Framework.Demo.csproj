@@ -29,10 +29,6 @@
         <AdditionalFiles Include="**\*.pipeline.xml"/>
         <AdditionalFiles Include="**\*.pass.xml"/>
     </ItemGroup>
-    
-    <ItemGroup>
-      <ClCompile Include="Shaders\Simple3dShader.hlsl" />
-    </ItemGroup>
 
     <PropertyGroup>
         <PassShadersDependsOn>GenerateHlslLayoutsTaskTarget</PassShadersDependsOn>

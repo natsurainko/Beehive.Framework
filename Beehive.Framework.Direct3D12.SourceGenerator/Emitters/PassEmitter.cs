@@ -15,31 +15,48 @@ public static class PassEmitter
         public INamedTypeSymbol Class { get; }
         
         public ColorTargetModel? BackBufferTarget { get; }
-        
-        public DepthStencilTargetModel? DepthStencilTarget { get; }
 
-        public PassEmitterContext(RenderPassModel model, INamedTypeSymbol classSymbol)
+        public DepthStencilTargetModel? DepthStencilTarget { get; }
+        
+        public InputLayoutModel? InputLayout { get; }
+
+        // Explicit interface implementations are not callable through the class,
+        // so those passes must go through the IRenderPass interface instead.
+        public bool CanCallExecuteDirectly { get; }
+
+        public PassEmitterContext(RenderPassModel model, GeneratorRunningContext runningContext)
         {
+            var renderPassInterface = runningContext.GetSymbol("Beehive.Framework.Rendering.IRenderPass");
+            var executeMethod = renderPassInterface.GetMembers("Execute").OfType<IMethodSymbol>().FirstOrDefault();
+            
             Model = model;
-            Class = classSymbol;
+            Class = runningContext.GetSymbol(model.Class);
+            CanCallExecuteDirectly = Class.IsPublicImplicitImplementation(executeMethod);
             DepthStencilTarget = model.Targets.DepthStencilTarget;
             
             var backBufferName = model.Parameters.BackBuffer?.Name;
             BackBufferTarget = backBufferName is null
                 ? null
                 : model.Targets.ColorTargets.FirstOrDefault(target => target.Resource == backBufferName);
+
+            InputLayout = model.InputLayout != null && !string.IsNullOrEmpty(model.InputLayout.Class)
+                ? InputLayoutModel.Parse(
+                    runningContext.GetSymbol(model.InputLayout.Class), 
+                    runningContext.GetNumericsSymbols(), 
+                    runningContext.CancellationToken
+                )
+                : null;
         }
     }
     
     public static FileGenerationNode Emit(RenderPassModel model, GeneratorRunningContext runningContext)
     {
-        var classSymbol = runningContext.GetSymbol(model.Class);
-        PassEmitterContext emitterContext = new(model, classSymbol);
+        PassEmitterContext emitterContext = new(model, runningContext);
         
-        return classSymbol.GenPartialClassFile(b => b
+        return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
                     ClassNode(
-                        classSymbol.InstanceConstructors
+                        emitterContext.Class.InstanceConstructors
                             .Single()
                             .BuildPrimaryConstructorForwarding("D3D12"),
                         keywords: ["public", "unsafe", "sealed", "partial"]
@@ -53,11 +70,15 @@ public static class PassEmitter
             )
             .WithFileNamespace()
             .AddUsingLines(
+                "System",
+                "System.Runtime.InteropServices",
                 "Beehive.Framework.Content",
                 "Beehive.Framework.Direct3D12.Graphics",
+                "Beehive.Framework.Direct3D12.Graphics.Command",
                 "Beehive.Framework.Direct3D12.Helpers",
                 "Beehive.Framework.Direct3D12.Rendering",
                 "Beehive.Framework.Direct3D12.Rendering.Buffers",
+                "Beehive.Framework.Rendering",
                 "Silk.NET.Core.Native",
                 "Silk.NET.Direct3D12"
             );
@@ -94,6 +115,13 @@ public static class PassEmitter
             yield return FieldExpressionNode("_rootSignature", "ComPtr<ID3D12RootSignature>",
                 expression: "default", keywords: "private");
         }
+        
+        // 4. Semantic Name Native byte*[]
+        if (context.InputLayout != null)
+        {
+            yield return FieldExpressionNode("_semanticNames", "byte*[]",
+                expression: $"new byte*[{context.InputLayout.Fields.Length}]", keywords: "private");
+        }
     }
 
     private static IEnumerable<IGenerationNode> Properties(PassEmitterContext context)
@@ -129,6 +157,7 @@ public static class PassEmitter
     private static IEnumerable<IGenerationNode> Methods(PassEmitterContext context)
     {
         #region void InitializeRootSignatureStatements(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)
+        if (context.Model.Type != RenderPassKindModel.Common)
         {
             yield return MethodNode( "void InitializeRootSignature(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)", "public")
                 .AddNodes(InitializeRootSignatureStatements(context));
@@ -137,6 +166,7 @@ public static class PassEmitter
         #endregion
         
         #region void InitializePipelineState(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)
+        if (context.Model.Type != RenderPassKindModel.Common)
         {
             yield return MethodNode( "void InitializePipelineState(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)", "public")
                 .AddNodes(InitializePipelineStateStatements(context));
@@ -146,24 +176,32 @@ public static class PassEmitter
         
         #region void InitializePass(D3D12GraphicsDevice graphicsDevice)
         {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                yield return LineNode("ID3D12Device10* device = graphicsDevice.GetDevice();");
+                yield return LineNode("Silk.NET.Direct3D12.D3D12 api = graphicsDevice.GetD3D12Api();");
+                yield return SpanLineNode();
+                
+                if (context.Model.Type != RenderPassKindModel.Common) {
+                    yield return LineNode("this.InitializeRootSignature(device, api);");
+                    yield return LineNode("this.InitializePipelineState(device, api);");
+                    yield return SpanLineNode();
+                }
+                
+                yield return LineNode("((IRenderPass)this).OnInitialized();");
+            }
+            
             yield return MethodNode("void InitializePass(D3D12GraphicsDevice graphicsDevice)", "public")
-                .AddLines(
-                    "ID3D12Device10* device = graphicsDevice.GetDevice();",
-                    "Silk.NET.Direct3D12.D3D12 api = graphicsDevice.GetD3D12Api();",
-                    "",
-                    "this.InitializeRootSignature(device, api);",
-                    "this.InitializePipelineState(device, api);"
-                );
+                .AddNodes(Statements());
             yield return SpanLineNode();
         }
         #endregion
         
-        #region void PrepareBeforeExecute(ID3D12GraphicsCommandList5* cmd, D3D12RenderPassContext context, ..)
+        #region void ExecutePass(ID3D12GraphicsCommandList5* cmd, ..)
         {
             IEnumerable<string> Parameters()
             {
                 yield return "ID3D12GraphicsCommandList5* cmd";
-                yield return "D3D12RenderPassContext context";
                 
                 if (context.BackBufferTarget is not null)
                     yield return "CpuDescriptorHandle backBufferHandle";
@@ -173,30 +211,42 @@ public static class PassEmitter
             {
                 // 1. Prepare Targets
                 if (context.BackBufferTarget is not null)
-                    yield return LineNode($"_targetHandles[Targets.{context.BackBufferTarget.Resource}] = backBufferHandle;");
-                
-                int targetCount = context.Model.Targets.Count;
-                int possibleRtvHandleCount = targetCount - 1;
-                (int rtvHandleCount, string dsvHandlePtr) = (context.DepthStencilTarget is not null) switch
                 {
-                    true => (possibleRtvHandleCount, possibleRtvHandleCount == 0 ? "handles" : $"handles + {possibleRtvHandleCount}"),
-                    _ => (targetCount, "null")
-                };
+                    yield return LineNode($"_targetHandles[Targets.{context.BackBufferTarget.Resource}] = backBufferHandle;");
+                    yield return SpanLineNode();
+                }
+                
+                if (context.Model.Targets.Count > 0)
+                {
+                    int possibleRtvHandleCount = context.Model.Targets.Count - 1;
+                    (int rtvHandleCount, string dsvHandlePtr) = (context.DepthStencilTarget is not null) switch
+                    {
+                        true => (possibleRtvHandleCount, possibleRtvHandleCount == 0 ? "handles" : $"handles + {possibleRtvHandleCount}"),
+                        _ => (context.Model.Targets.Count, "null")
+                    };
 
-                yield return LineNode("context.SetTargets(_targetHandles);");
-                yield return EmptyLineNode();
-                yield return FixedBlockNode("CpuDescriptorHandle* handles = _targetHandles")
-                    .AddNode(LineNode($"cmd->OMSetRenderTargets({rtvHandleCount}, handles, false, {dsvHandlePtr});"));
+                    yield return FixedBlockNode("CpuDescriptorHandle* handles = _targetHandles")
+                        .AddLine($"cmd->OMSetRenderTargets({rtvHandleCount}, handles, false, {dsvHandlePtr});");
+                    yield return SpanLineNode();
+                }
 
                 // 2. Prepare PipelineState
                 if (context.Model.Type != RenderPassKindModel.Common)
                 {
                     yield return LineNode("cmd->SetPipelineState(_pipelineState);");
                     yield return LineNode("cmd->SetGraphicsRootSignature(_rootSignature);");
+                    yield return SpanLineNode();
                 }
+                    
+                // 3. Call User Execute Method
+                string targets = context.Model.Targets.Count > 0 ? "_targetHandles" : "null";
+                yield return LineNode($"D3D12CommandRecorder commandRecorder = new(cmd, {targets});");
+                yield return LineNode(context.CanCallExecuteDirectly
+                    ? "this.Execute<D3D12CommandRecorder>(commandRecorder);"
+                    : "((IRenderPass)this).Execute<D3D12CommandRecorder>(commandRecorder);");
             }
             
-            yield return MethodNode($"void PrepareBeforeExecute({string.Join(", ", Parameters())})", "public")
+            yield return MethodNode($"void ExecutePass({string.Join(", ", Parameters())})", "public")
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }
@@ -214,6 +264,17 @@ public static class PassEmitter
                     yield return LineNode("_rootSignature = default;");
                     yield return SpanLineNode();
                 }
+
+                if (context.InputLayout != null)
+                {
+                    yield return BlockNode("foreach (byte* semanticNamePtr in _semanticNames)")
+                        .AddLine("Marshal.FreeHGlobal((IntPtr)semanticNamePtr);");
+                    yield return LineNode("Array.Clear(_semanticNames);");
+                    yield return LineNode("_semanticNames = [];");
+                    yield return SpanLineNode();
+                }
+                
+                yield return LineNode("((IRenderPass)this).OnDisposed();");
             }
             
             yield return MethodNode("void DisposePass()", "public")
@@ -224,9 +285,14 @@ public static class PassEmitter
 
     private static IEnumerable<IGenerationNode> InitializeRootSignatureStatements(PassEmitterContext context)
     {
+        // 0. Prepare RootSignatureDesc Flags
+        List<string> rootSignatureDescFlags = [ "RootSignatureFlags.None" ];
+        if ( context.InputLayout != null)
+            rootSignatureDescFlags.Add("RootSignatureFlags.AllowInputAssemblerInputLayout");
+        
         // 1. Create Variable and Set basic properties
         yield return LineNode("RootSignatureDesc rootSignatureDesc = new();");
-        yield return LineNode("rootSignatureDesc.Flags = RootSignatureFlags.None;");
+        yield return LineNode($"rootSignatureDesc.Flags = {( rootSignatureDescFlags.Count > 0 ? string.Join(" | ", rootSignatureDescFlags) : "RootSignatureFlags.None")};");
 
         // 2. Set Samples, TODO: Support Static Samples
         yield return LineNode("rootSignatureDesc.NumStaticSamplers = 0;");
@@ -263,7 +329,45 @@ public static class PassEmitter
         }
         #endregion
 
-        #region 2. Create GraphicsPipelineStateDesc
+        #region 2. Create InputLayout
+        int numElements;
+        string pInputElementDescs;
+        {
+            if (context.InputLayout != null)
+            {
+                numElements = context.InputLayout.Fields.Length;
+                pInputElementDescs = "pInputElementDescs";
+                
+                for (var i = 0; i < context.InputLayout.Fields.Length; i++)
+                    yield return LineNode($"_semanticNames[{i}] = (byte*)Marshal.StringToHGlobalAnsi(\"{context.InputLayout.Fields[i].Semantic.ToUpperInvariant()}\");");
+                yield return SpanLineNode();
+                
+                yield return LineNode($"InputElementDesc* pInputElementDescs = stackalloc InputElementDesc[{numElements}];");
+                for (var i = 0; i < context.InputLayout.Fields.Length; i++)
+                {
+                    var fieldModel = context.InputLayout.Fields[i];
+                    yield return LineNode(
+                        $"pInputElementDescs[{i}] = new InputElementDesc(" +
+                        $"_semanticNames[{i}], " +
+                        $"{fieldModel.SemanticIndex}, " +
+                        $"{ResolveInputElementFormat(fieldModel.Type)}, " +
+                        $"0, " +
+                        $"(uint)Marshal.OffsetOf<{context.Model.InputLayout!.Class}>(nameof({context.Model.InputLayout!.Class}.{fieldModel.Name})), " +
+                        $"InputClassification.PerVertexData, " +
+                        $"0);"
+                    );
+                }
+                yield return SpanLineNode();
+            }
+            else
+            {
+                numElements = 0;
+                pInputElementDescs = "null";
+            }
+        }
+        #endregion
+        
+        #region 3. Create GraphicsPipelineStateDesc
         {
             yield return LineNode("GraphicsPipelineStateDesc pipelineStateDesc = new();");
             yield return LineNode("pipelineStateDesc.PRootSignature        = _rootSignature;");
@@ -273,19 +377,9 @@ public static class PassEmitter
             yield return LineNode("pipelineStateDesc.PrimitiveTopologyType = PrimitiveTopologyType.Triangle;");
             yield return LineNode("pipelineStateDesc.SampleDesc.Count      = 1;");
             yield return LineNode("pipelineStateDesc.SampleMask            = 0xffffffff;");
+            yield return LineNode($"pipelineStateDesc.InputLayout           = new InputLayoutDesc {{ NumElements = {numElements}, PInputElementDescs = {pInputElementDescs} }};");
             
             // TODO: 
-        }
-        #endregion
-
-        #region 3. Create InputLayout
-        if (context.Model.InputLayout is not null)
-        {
-            // TODO: Handle Input Layout Element
-        }
-        else
-        {
-            yield return LineNode("pipelineStateDesc.InputLayout = new InputLayoutDesc { NumElements = 0, PInputElementDescs = null };");
         }
         #endregion
 
@@ -358,5 +452,17 @@ public static class PassEmitter
             return null; // TODO: Resolve texture format
 
         throw new InvalidOperationException($"Resource '{resource}' is not declared by the pass.");
+    }
+
+    private static string ResolveInputElementFormat(string type)
+    {
+        return type switch
+        {
+            "float" => "global::Silk.NET.DXGI.Format.FormatR32Float",
+            "float2" => "global::Silk.NET.DXGI.Format.FormatR32G32Float",
+            "float3" => "global::Silk.NET.DXGI.Format.FormatR32G32B32Float",
+            "float4" => "global::Silk.NET.DXGI.Format.FormatR32G32B32A32Float",
+            _ => throw new InvalidOperationException()
+        };
     }
 }

@@ -34,9 +34,15 @@ public static class BufferLayoutEmitter
             
             string fieldType = fieldModel.Type switch
             {
-                FieldTypeKind.Float => "float",
-                FieldTypeKind.Layout => $"{fieldModel.LayoutTypeName!}.Layout",
-                _ => fieldModel.Type.ToString()
+                "uint" => "uint",
+                "int" => "int",
+                "float" => "float",
+                "float2" => "Vector2",
+                "float3" => "Vector3",
+                "float4" => "Vector4",
+                "matrix4x4" => "Matrix4x4",
+                "layout" => $"{fieldModel.LayoutTypeName!}.Layout",
+                _ => throw new InvalidOperationException() // Never Reach
             };
 
             // Arrays should always be provided in the form of `Span<T>`.

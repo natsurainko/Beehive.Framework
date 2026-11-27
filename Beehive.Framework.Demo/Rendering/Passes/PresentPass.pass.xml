@@ -8,6 +8,8 @@
         <StructuredBuffer Name="ObjectConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants"/>
     </RenderPass.Parameters>
     
+    <RenderPass.InputLayout Class="Beehive.Framework.Demo.Rendering.Inputs.Vertex"/>
+    
     <RenderPass.Shaders>
         <VertexShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="VSMain"/>
         <PixelShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="PSMain"/>
