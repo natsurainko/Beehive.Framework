@@ -88,9 +88,12 @@ public sealed unsafe class DXGISwapChain : IDisposable
         _frameIndex = _swapChain.GetCurrentBackBufferIndex();
         _buffers = new DXGISwapChainBuffer[_frameCount];
         _fenceValues = new ulong[_frameCount];
-        
+
         for (uint i = 0; i < _frameCount; i++)
-            _buffers[i] = new DXGISwapChainBuffer(this, i);
+        {
+            _swapChain.GetBuffer(i, out ComPtr<ID3D12Resource> resource);
+            _buffers[i] = new DXGISwapChainBuffer(this, i, resource);
+        }
         
         _swapChain.SetMaximumFrameLatency(_frameCount - 1);
         

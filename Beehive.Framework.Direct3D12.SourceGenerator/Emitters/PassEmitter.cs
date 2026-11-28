@@ -73,6 +73,7 @@ public static class PassEmitter
                 "System",
                 "System.Runtime.InteropServices",
                 "Beehive.Framework.Content",
+                "Beehive.Framework.Graphics",
                 "Beehive.Framework.Direct3D12.Graphics",
                 "Beehive.Framework.Direct3D12.Graphics.Command",
                 "Beehive.Framework.Direct3D12.Helpers",
@@ -174,7 +175,7 @@ public static class PassEmitter
         }
         #endregion
         
-        #region void InitializePass(D3D12GraphicsDevice graphicsDevice)
+        #region void InitializePass(D3D12GraphicsDevice graphicsDevice, D3D12GraphicsResourceFactory resourceFactory)
         {
             IEnumerable<IGenerationNode> Statements()
             {
@@ -188,10 +189,10 @@ public static class PassEmitter
                     yield return SpanLineNode();
                 }
                 
-                yield return LineNode("((IRenderPass)this).OnInitialized();");
+                yield return LineNode("((IRenderPass)this).OnInitialized(resourceFactory);");
             }
             
-            yield return MethodNode("void InitializePass(D3D12GraphicsDevice graphicsDevice)", "public")
+            yield return MethodNode("void InitializePass(D3D12GraphicsDevice graphicsDevice, D3D12GraphicsResourceFactory resourceFactory)", "public")
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }
@@ -247,6 +248,19 @@ public static class PassEmitter
             }
             
             yield return MethodNode($"void ExecutePass({string.Join(", ", Parameters())})", "public")
+                .AddNodes(Statements());
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region void ResizePass(uint width, uint height)
+        {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                yield return LineNode("((IRenderPass)this).OnResized(width, height);");
+            }
+            
+            yield return MethodNode("void ResizePass(uint width, uint height)", "public")
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }

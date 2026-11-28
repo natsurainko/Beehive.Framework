@@ -59,6 +59,12 @@ public unsafe partial class D3D12RenderPipeline(
         _device = _graphicsDevice.GetDevice();
         _cmd = _commandList.GetD3D12GraphicsCommandList();
         
+        var windowSize = _swapChain.GetFrameSize();
+        _scissor.Max.X = unchecked((int)windowSize.X);
+        _scissor.Max.Y = unchecked((int)windowSize.Y);
+        _viewport.Width = windowSize.X;
+        _viewport.Height = windowSize.Y;
+        
         _frameContexts = new FrameContext[_swapChain.GetFrameCount()];
         for (uint i = 0; i < _frameContexts.Length; i++)
         {
@@ -68,16 +74,21 @@ public unsafe partial class D3D12RenderPipeline(
         }
         
         _stagingBufferPool = new D3D12StagingBufferPool((ID3D12Device*)_device, _directQueue);
+        
+        using var allocator = _graphicsDevice.CreateCommandAllocator(CommandListType.Direct);
+        using var commands = _graphicsDevice.CreateCommandList(CommandListType.Direct);
+        commands.BeginCommand(allocator);
+        {
+            D3D12GraphicsResourceFactory resourceFactory = new (_device, commands, _stagingBufferPool);
+            InitializeResources();
+            InitializeSwapChainResources();
+            InitializePasses(resourceFactory);
+        }
+        commands.EndCommand();
 
-        var windowSize = _swapChain.GetFrameSize();
-        _scissor.Max.X = unchecked((int)windowSize.X);
-        _scissor.Max.Y = unchecked((int)windowSize.Y);
-        _viewport.Width = windowSize.X;
-        _viewport.Height = windowSize.Y;
-
-        InitializeResources();
-        InitializeSwapChainResources();
-        InitializePasses();
+        ulong fenceValue = _directQueue.ExecuteCommandList(commands);
+        _stagingBufferPool.Commit(fenceValue);
+        _directQueue.WaitForFence(fenceValue);
     }
 
     public void Update(in GameUpdateTime gameUpdateTime)
@@ -117,6 +128,7 @@ public unsafe partial class D3D12RenderPipeline(
         
         ResizeSwapChainResources();
         ResizeResources(width, height);
+        ResizePasses(width, height);
     }
     
     public void Dispose()
@@ -193,7 +205,7 @@ public unsafe partial class D3D12RenderPipeline
 
 public unsafe partial class D3D12RenderPipeline
 {
-    protected virtual void InitializePasses() {}
+    protected virtual void InitializePasses(D3D12GraphicsResourceFactory resourceFactory) {}
     
     protected virtual void UpdatePasses(in GameUpdateTime gameUpdateTime) { }
     

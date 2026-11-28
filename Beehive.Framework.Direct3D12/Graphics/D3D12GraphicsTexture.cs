@@ -3,18 +3,18 @@ using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
 
-namespace Beehive.Framework.Direct3D12.Rendering;
+namespace Beehive.Framework.Direct3D12.Graphics;
 
-public abstract class D3D12RenderTexture(
+public abstract class D3D12GraphicsTexture(
     in ComPtr<ID3D12Resource> resource,
     in ResourceDesc resourceDesc,
-    ClearValue? clearValue = null) : D3D12RenderResource(RenderResourceKind.Texture, in resource)
+    ClearValue? clearValue = null) : D3D12GraphicsResource(in resource)
 {
     public ResourceDesc ResourceDesc { get; } = resourceDesc;
 
     public ClearValue? ClearValue { get; } = clearValue;
 
-    public static unsafe D3D12RenderTexture1D Tex1D(ID3D12Device* device, Format format, ulong width,
+    public static unsafe D3D12GraphicsTexture1D Tex1D(ID3D12Device* device, Format format, ulong width,
         ResourceStates initialState, ushort arraySize = 1, ushort mipLevels = 0,
         ResourceFlags flags = ResourceFlags.None, TextureLayout layout = TextureLayout.LayoutUnknown,
         ulong alignment = 0, HeapProperties? heapProperties = null, ClearValue? clearValue = null)
@@ -23,7 +23,7 @@ public abstract class D3D12RenderTexture(
         return Tex1D(device, ref resourceDesc, initialState, heapProperties, clearValue);
     }
 
-    public static unsafe D3D12RenderTexture1D Tex1D(ID3D12Device* device, ref ResourceDesc resourceDesc, ResourceStates initialState,
+    public static unsafe D3D12GraphicsTexture1D Tex1D(ID3D12Device* device, ref ResourceDesc resourceDesc, ResourceStates initialState,
         HeapProperties? heapProperties = null, ClearValue? clearValue = null)
     {
         resourceDesc.Dimension = ResourceDimension.Texture1D;
@@ -46,7 +46,7 @@ public abstract class D3D12RenderTexture(
                     out resource
                 )
             );
-            var texture = new D3D12RenderTexture1D(in resource, resourceDesc, clearValue);
+            var texture = new D3D12GraphicsTexture1D(in resource, resourceDesc, clearValue);
             // Transfer the COM reference to the texture before disposing the temporary.
             resource = default;
             return texture;
@@ -57,7 +57,7 @@ public abstract class D3D12RenderTexture(
         }
     }
     
-    public static unsafe D3D12RenderTexture2D Tex2D(ID3D12Device* device, Format format, ulong width, uint height,
+    public static unsafe D3D12GraphicsTexture2D Tex2D(ID3D12Device* device, Format format, ulong width, uint height,
         ResourceStates initialState, ushort arraySize = 1, ushort mipLevels = 0,
         uint sampleCount = 1, uint sampleQuality = 0, ResourceFlags flags = ResourceFlags.None,
         TextureLayout layout = TextureLayout.LayoutUnknown, ulong alignment = 0,
@@ -68,7 +68,7 @@ public abstract class D3D12RenderTexture(
         return Tex2D(device, ref resourceDesc, initialState, heapProperties, clearValue);
     }
 
-    public static unsafe D3D12RenderTexture2D Tex2D(ID3D12Device* device, ref ResourceDesc resourceDesc, ResourceStates initialState,
+    public static unsafe D3D12GraphicsTexture2D Tex2D(ID3D12Device* device, ref ResourceDesc resourceDesc, ResourceStates initialState,
         HeapProperties? heapProperties = null, ClearValue? clearValue = null)
     {
         resourceDesc.Dimension = ResourceDimension.Texture2D;
@@ -91,7 +91,7 @@ public abstract class D3D12RenderTexture(
                     out resource
                 )
             );
-            var texture = new D3D12RenderTexture2D(in resource, resourceDesc, clearValue);
+            var texture = new D3D12GraphicsTexture2D(in resource, resourceDesc, clearValue);
             // Transfer the COM reference to the texture before disposing the temporary.
             resource = default;
             return texture;
@@ -102,7 +102,7 @@ public abstract class D3D12RenderTexture(
         }
     }
     
-    public static unsafe D3D12RenderTexture3D Tex3D(ID3D12Device* device, Format format, ulong width, uint height,
+    public static unsafe D3D12GraphicsTexture3D Tex3D(ID3D12Device* device, Format format, ulong width, uint height,
         ushort depth, ResourceStates initialState, ushort mipLevels = 0, ResourceFlags flags = ResourceFlags.None,
         TextureLayout layout = TextureLayout.LayoutUnknown, ulong alignment = 0,
         HeapProperties? heapProperties = null, ClearValue? clearValue = null)
@@ -111,7 +111,7 @@ public abstract class D3D12RenderTexture(
         return Tex3D(device, ref resourceDesc, initialState, heapProperties, clearValue);
     }
 
-    public static unsafe D3D12RenderTexture3D Tex3D(ID3D12Device* device, ref ResourceDesc resourceDesc, ResourceStates initialState,
+    public static unsafe D3D12GraphicsTexture3D Tex3D(ID3D12Device* device, ref ResourceDesc resourceDesc, ResourceStates initialState,
         HeapProperties? heapProperties = null, ClearValue? clearValue = null)
     {
         resourceDesc.Dimension = ResourceDimension.Texture3D;
@@ -134,7 +134,7 @@ public abstract class D3D12RenderTexture(
                     out resource
                 )
             );
-            var texture = new D3D12RenderTexture3D(in resource, resourceDesc, clearValue);
+            var texture = new D3D12GraphicsTexture3D(in resource, resourceDesc, clearValue);
             // Transfer the COM reference to the texture before disposing the temporary.
             resource = default;
             return texture;
@@ -146,20 +146,20 @@ public abstract class D3D12RenderTexture(
     }
 }
 
-public sealed class D3D12RenderTexture1D(
+public sealed class D3D12GraphicsTexture1D(
     in ComPtr<ID3D12Resource> resource,
     in ResourceDesc resourceDesc,
     ClearValue? clearValue = null)
-    : D3D12RenderTexture(in resource, in resourceDesc, clearValue);
+    : D3D12GraphicsTexture(in resource, in resourceDesc, clearValue);
 
-public sealed class D3D12RenderTexture2D(
+public sealed class D3D12GraphicsTexture2D(
     in ComPtr<ID3D12Resource> resource,
     in ResourceDesc resourceDesc,
     ClearValue? clearValue = null)
-    : D3D12RenderTexture(in resource, in resourceDesc, clearValue);
+    : D3D12GraphicsTexture(in resource, in resourceDesc, clearValue);
 
-public sealed class D3D12RenderTexture3D(
+public sealed class D3D12GraphicsTexture3D(
     in ComPtr<ID3D12Resource> resource,
     in ResourceDesc resourceDesc,
     ClearValue? clearValue = null)
-    : D3D12RenderTexture(in resource, in resourceDesc, clearValue);
+    : D3D12GraphicsTexture(in resource, in resourceDesc, clearValue);

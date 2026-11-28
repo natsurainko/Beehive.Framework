@@ -1,5 +1,7 @@
-﻿using Beehive.Framework.Graphics;
+﻿using Beehive.Framework.Direct3D12.Rendering.Buffers;
+using Beehive.Framework.Graphics;
 using Beehive.Framework.Graphics.Command;
+using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.Maths;
@@ -38,15 +40,11 @@ public readonly unsafe struct D3D12CommandRecorder(ID3D12GraphicsCommandList5* c
         cmd->IASetPrimitiveTopology(topology);
     }
 
-    // public void SetVertexBuffer<TVertex>(uint slot, VertexBuffer<TVertex> vertexBuffer, uint offset = 0) where TVertex : unmanaged
-    // {
-    //     throw new NotImplementedException();
-    // }
-    //
-    // public void SetIndexBuffer<TIndex>(IndexBuffer<TIndex> indexBuffer, uint offset = 0) where TIndex : unmanaged
-    // {
-    //     throw new NotImplementedException();
-    // }
+    public void SetVertexBuffer<TVertex>(uint slot, VertexBuffer<TVertex> vertexBuffer, uint offset = 0) where TVertex : unmanaged 
+        => cmd->IASetVertexBuffers(slot, 1, ref (vertexBuffer as D3D12VertexBuffer<TVertex>)!.BufferView);
+
+    public void SetIndexBuffer<TIndex>(IndexBuffer<TIndex> indexBuffer, uint offset = 0) where TIndex : unmanaged
+        => cmd->IASetIndexBuffer(ref (indexBuffer as D3D12IndexBuffer<TIndex>)!.BufferView);
 
     public void DrawInstanced(uint vertexCountPerInstance, uint instanceCount, uint startVertexLocation, uint startInstanceLocation)
         => cmd->DrawInstanced(vertexCountPerInstance, instanceCount, startVertexLocation, startInstanceLocation);

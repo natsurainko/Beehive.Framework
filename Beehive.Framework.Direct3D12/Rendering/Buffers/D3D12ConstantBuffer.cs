@@ -1,4 +1,5 @@
-﻿using Beehive.Framework.Direct3D12.Helpers;
+﻿using Beehive.Framework.Direct3D12.Graphics;
+using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
@@ -16,7 +17,7 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
     where TData : unmanaged
 {
     private readonly TData*[] _mappedPointers;
-    private readonly D3D12RenderBuffer[] _buffers;
+    private readonly D3D12GraphicsBuffer[] _buffers;
     private bool _disposed;
     
     public uint BufferCount { get; }
@@ -29,11 +30,11 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
         Value = new TWrapper();
         
         _mappedPointers = new TData*[bufferCount];
-        _buffers = new D3D12RenderBuffer[bufferCount];
+        _buffers = new D3D12GraphicsBuffer[bufferCount];
 
         for (int i = 0; i < bufferCount; i++)
         {
-            _buffers[i] = D3D12RenderBuffer.Create(
+            _buffers[i] = D3D12GraphicsBuffer.Create(
                 device,
                 (ulong)((sizeof(TData) + 255) & ~255),
                 ResourceStates.GenericRead,
@@ -47,7 +48,7 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
         }
     }
     
-    public D3D12RenderBuffer GetRenderBuffer(uint frameIndex) => _buffers[frameIndex];
+    public D3D12GraphicsBuffer GetRenderBuffer(uint frameIndex) => _buffers[frameIndex];
     
     public void Upload(uint frameIndex)
     {

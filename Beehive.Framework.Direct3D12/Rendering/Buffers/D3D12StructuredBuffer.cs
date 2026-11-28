@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.Direct3D12;
 
@@ -62,7 +63,7 @@ public unsafe class D3D12StructuredBuffer<TWrapper, TData> : IStructuredBuffer<T
     where TWrapper : class, ID3D12StructuredBufferData<TData>, new()
     where TData : unmanaged
 {
-    private readonly D3D12RenderBuffer _buffer;
+    private readonly D3D12GraphicsBuffer _buffer;
     private readonly TWrapper _wrapper;
     private bool _disposed;
     
@@ -83,14 +84,14 @@ public unsafe class D3D12StructuredBuffer<TWrapper, TData> : IStructuredBuffer<T
 
         _wrapper = new TWrapper();
         _wrapper.Initialize(elementCount);
-        _buffer = D3D12RenderBuffer.Create(
+        _buffer = D3D12GraphicsBuffer.Create(
             device,
             (ulong)(sizeof(TData) * elementCount),
             ResourceStates.Common
         );
     }
     
-    public D3D12RenderBuffer GetRenderBuffer() => _buffer;
+    public D3D12GraphicsBuffer GetRenderBuffer() => _buffer;
     
     public void Upload(ID3D12GraphicsCommandList5* commandList, D3D12StagingBufferPool stagingBufferPool)
     {

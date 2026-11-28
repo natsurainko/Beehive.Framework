@@ -1,4 +1,5 @@
-﻿using Beehive.Framework.Direct3D12.Graphics.Command;
+﻿using Beehive.Framework.Direct3D12.Graphics;
+using Beehive.Framework.Direct3D12.Graphics.Command;
 using Beehive.Framework.Direct3D12.Helpers;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
@@ -24,7 +25,7 @@ public readonly unsafe struct D3D12StagingAllocation
 
 public unsafe class D3D12StagingBufferPool : IDisposable
 {
-    private readonly D3D12RenderBuffer _buffer;
+    private readonly D3D12GraphicsBuffer _buffer;
     private readonly void* _mappedPointer;
     private readonly D3D12CommandQueue _commandQueue;
     private readonly ulong _capacity;
@@ -42,7 +43,7 @@ public unsafe class D3D12StagingBufferPool : IDisposable
         _commandQueue = commandQueue;
         _capacity = totalSize;
 
-        _buffer = D3D12RenderBuffer.Create(
+        _buffer = D3D12GraphicsBuffer.Create(
             device,
             totalSize,
             ResourceStates.GenericRead,

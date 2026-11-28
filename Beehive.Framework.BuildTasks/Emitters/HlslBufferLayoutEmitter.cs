@@ -131,7 +131,7 @@ public static class HlslBufferLayoutEmitter
         "float2"    => "float2",
         "float3"    => "float3",
         "float4"    => "float4",
-        "matrix4x4" => "float4x4",
+        "matrix4x4" => "row_major float4x4",
         _           => field.LayoutTypeName!.Split('.').Last()
     };
 }

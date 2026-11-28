@@ -252,7 +252,7 @@ public static class PipelineEmitter
 
         #region Passes Methods
 
-        #region override void InitializePasses()
+        #region override void InitializePasses(D3D12GraphicsResourceFactory resourceFactory)
         {
             IEnumerable<IGenerationNode> Statements()
             {
@@ -274,11 +274,11 @@ public static class PipelineEmitter
                         yield return LineNode($"{fieldName}.{bindingModel.Name} = {bindingModel.SourcePass!.ToFieldName()}.{bindingModel.Output};");
                     }
                     
-                    yield return LineNode($"{fieldName}.InitializePass(_graphicsDevice);");
+                    yield return LineNode($"{fieldName}.InitializePass(_graphicsDevice, resourceFactory);");
                 }
             }
             
-            yield return MethodNode("void InitializePasses()", keywords)
+            yield return MethodNode("void InitializePasses(D3D12GraphicsResourceFactory resourceFactory)", keywords)
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }
@@ -316,6 +316,16 @@ public static class PipelineEmitter
             
             yield return MethodNode("void ExecutePasses(ref readonly FrameContext frameContext)", keywords)
                 .AddNodes(Statements());
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region override void ResizePasses(uint width, uint height)
+        {
+            yield return MethodNode("void ResizePasses(uint width, uint height)", keywords)
+                .AddLines(context.SortedNodes.Select(n =>
+                    $"{n.Id.ToFieldName()}.ResizePass(width, height);"
+                ));
             yield return SpanLineNode();
         }
         #endregion

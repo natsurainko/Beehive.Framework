@@ -1,4 +1,5 @@
-﻿using Silk.NET.Maths;
+﻿using Beehive.Framework.Rendering.Buffers;
+using Silk.NET.Maths;
 
 namespace Beehive.Framework.Graphics.Command;
 
@@ -14,9 +15,9 @@ public interface ICommandRecorder
     
     void SetPrimitiveTopology(PrimitiveTopology primitiveTopology);
     
-    // void SetVertexBuffer<TVertex>(uint slot, VertexBuffer<TVertex> vertexBuffer, uint offset = 0) where TVertex : unmanaged;
-    //
-    // void SetIndexBuffer<TIndex>(IndexBuffer<TIndex> indexBuffer, uint offset = 0) where TIndex : unmanaged;
+    void SetVertexBuffer<TVertex>(uint slot, VertexBuffer<TVertex> vertexBuffer, uint offset = 0) where TVertex : unmanaged;
+    
+    void SetIndexBuffer<TIndex>(IndexBuffer<TIndex> indexBuffer, uint offset = 0) where TIndex : unmanaged;
 
     void DrawInstanced(uint vertexCountPerInstance, uint instanceCount, uint startVertexLocation, uint startInstanceLocation);
 
