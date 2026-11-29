@@ -27,14 +27,19 @@ public static class HlslBufferLayoutEmitter
         // 
         // To keep C# and HLSL layouts consistent,
         // prefer Vector4 or explicitly add a padding field after a Vector3 field.
-        
-        
+
+        #ifndef BEEHIVE_BUFFER_LAYOUTS_HLSLI
+        #define BEEHIVE_BUFFER_LAYOUTS_HLSLI
+
+
         """);
         
         HashSet<string> emitted = new(StringComparer.Ordinal);
         
         foreach (var type in ordered)
             EmitStruct(sb, type, numericsSymbols, emitted);
+
+        sb.AppendLine("#endif // BEEHIVE_BUFFER_LAYOUTS_HLSLI");
 
         return sb.ToString();
     }

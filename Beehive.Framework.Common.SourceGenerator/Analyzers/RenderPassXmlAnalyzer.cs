@@ -162,7 +162,29 @@ public partial class RenderPassXmlAnalyzer : DiagnosticAnalyzer
 
         #region 7. Check RenderPass.InputLayout
         {
-            // Reserved for future symbol and semantic checks of RenderPass.InputLayout.
+            var root = sourceText.Document.Root!;
+            var inputLayout = root.GetChild("RenderPass.InputLayout");
+            if (inputLayout is not null)
+            {
+                var classAttr = inputLayout.Attribute("Class");
+                if (classAttr is not null)
+                {
+                    var symbol = context.Compilation.GetTypeByMetadataName(
+                        classAttr.Value.Trim().TrimGlobalPrefix());
+                    if (symbol is null)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            DiagnosticsById[ClassSymbolNotFound],
+                            LocationExtensions.CreateLocation(sourceText, classAttr),
+                            classAttr.Value
+                        ));
+                    }
+                    else
+                    {
+                        CheckInputLayoutClass(context, sourceText, classAttr, symbol);
+                    }
+                }
+            }
         }
         #endregion
 
@@ -261,6 +283,7 @@ public partial class RenderPassXmlAnalyzer
     // Framework type metadata names.
     private const string RenderPassAttributeName = "Beehive.Framework.Generating.Rendering.RenderPassAttribute";
     private const string BufferLayoutAttributeName = "Beehive.Framework.Generating.Rendering.BufferLayoutAttribute";
+    private const string InputLayoutAttributeName = "Beehive.Framework.Generating.Rendering.InputLayoutAttribute";
     private const string IRenderPassInterfaceName = "Beehive.Framework.Rendering.IRenderPass";
 
     // Diagnostic IDs.
@@ -279,6 +302,8 @@ public partial class RenderPassXmlAnalyzer
     private const string UnsupportedClearStencil     = "BFG0013";
     private const string ShaderFileNotFound          = "BFG0014";
     private const string UnsupportedTargetFormat     = "BFG0015";
+    private const string InputLayoutClassNotStruct   = "BFG0016";
+    private const string MissingInputLayoutAttribute = "BFG0017";
 
     private static readonly ImmutableDictionary<string, DiagnosticDescriptor> DiagnosticsById = new DiagnosticDescriptor[]
     {
@@ -417,6 +442,24 @@ public partial class RenderPassXmlAnalyzer
             isEnabledByDefault: true,
             description: "ColorTarget must reference a color format and DepthStencilTarget must reference a depth/stencil format."
         ),
+        new(
+            id: InputLayoutClassNotStruct,
+            title: "Input layout class is not a struct",
+            messageFormat: "Input layout type '{0}' must be declared as a struct",
+            category: "BFG",
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "RenderPass.InputLayout must reference a struct whose fields describe the vertex input elements."
+        ),
+        new(
+            id: MissingInputLayoutAttribute,
+            title: "Missing InputLayoutAttribute",
+            messageFormat: "Input layout type '{0}' must be annotated with '{1}'",
+            category: "BFG",
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "The struct referenced by RenderPass.InputLayout must be annotated with InputLayoutAttribute."
+        ),
     }.ToImmutableDictionary(d => d.Id, StringComparer.Ordinal);
 
     private static readonly ImmutableArray<DiagnosticDescriptor> AllDiagnostics = [.. DiagnosticsById.Values];
@@ -504,6 +547,35 @@ public partial class RenderPassXmlAnalyzer
                 LocationExtensions.CreateLocation(sourceText, classAttr),
                 symbol.Name,
                 BufferLayoutAttributeName
+            ));
+        }
+    }
+
+    private static void CheckInputLayoutClass(
+        AdditionalFileAnalysisContext context,
+        XmlSourceText sourceText,
+        XAttribute classAttr,
+        INamedTypeSymbol symbol)
+    {
+        // Must be a struct.
+        if (symbol.TypeKind != TypeKind.Struct)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticsById[InputLayoutClassNotStruct],
+                LocationExtensions.CreateLocation(sourceText, classAttr),
+                symbol.Name
+            ));
+        }
+
+        // Must carry [InputLayout].
+        var inputLayoutAttrType = context.Compilation.GetTypeByMetadataName(InputLayoutAttributeName);
+        if (inputLayoutAttrType is not null && !symbol.HasAttribute(inputLayoutAttrType))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticsById[MissingInputLayoutAttribute],
+                LocationExtensions.CreateLocation(sourceText, classAttr),
+                symbol.Name,
+                InputLayoutAttributeName
             ));
         }
     }
