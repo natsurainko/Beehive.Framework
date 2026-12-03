@@ -1,4 +1,5 @@
-﻿using Beehive.Framework.SourceGenerator.Shared.Models;
+﻿using Beehive.Framework.SourceGenerator.Shared.Graph;
+using Beehive.Framework.SourceGenerator.Shared.Models;
 using Microsoft.CodeAnalysis;
 using Nrk.SourceGenerator.Common.Extensions;
 using Nrk.SourceGenerator.Common.Helpers;
@@ -15,11 +16,13 @@ public static class PassEmitter
         public INamedTypeSymbol Class { get; }
         
         public ColorTargetModel? BackBufferTarget { get; }
-
+        
         public DepthStencilTargetModel? DepthStencilTarget { get; }
         
         public InputLayoutModel? InputLayout { get; }
-
+        
+        public DescriptorLayout DescriptorLayout { get; }
+        
         // Explicit interface implementations are not callable through the class,
         // so those passes must go through the IRenderPass interface instead.
         public bool CanCallExecuteDirectly { get; }
@@ -46,6 +49,8 @@ public static class PassEmitter
                     runningContext.CancellationToken
                 )
                 : null;
+
+            DescriptorLayout = DescriptorLayout.Build(model);
         }
     }
     
@@ -95,18 +100,24 @@ public static class PassEmitter
             yield return FieldExpressionNode($"{shaderModel.Stage}ShaderResourceName", "string",
                 expression: $"\"{context.Class.ToDisplayString()}.{shaderModel.Stage}.dxil\"",
                 keywords: ["public", "constant"]);
+            yield return SpanLineNode();
         }
-        yield return SpanLineNode();
         
         // 2. CpuDescriptorHandle[] _targetHandles for RenderTargets
-        int targetCount = model.Targets.Count;
-        if (targetCount > 0)
+        //    GpuDescriptorHandle for DescriptorTable
         {
-            yield return FieldExpressionNode("_targetHandles", "CpuDescriptorHandle[]",
-                expression: $"new CpuDescriptorHandle[{targetCount}]",
-                keywords: ["private", "readonly"]);
+            if (model.Targets.Count > 0)
+            {
+                yield return FieldExpressionNode("_targetHandles", "CpuDescriptorHandle[]",
+                    expression: $"new CpuDescriptorHandle[{model.Targets.Count}]",
+                    keywords: ["private", "readonly"]);
+            }
+            if (context.DescriptorLayout.TableParameter.TableRange.Count > 0)
+                yield return FieldNode("_descriptorTableHandle", "GpuDescriptorHandle",
+                    keywords: ["private", "readonly"]);
+
+            yield return SpanLineNode();
         }
-        yield return SpanLineNode();
         
         // 3. ID3D12PipelineState & ID3D12RootSignature for SetPipelineState()
         if (model.Type != RenderPassKindModel.Common)
@@ -115,6 +126,7 @@ public static class PassEmitter
                 expression: "default", keywords: "private");
             yield return FieldExpressionNode("_rootSignature", "ComPtr<ID3D12RootSignature>",
                 expression: "default", keywords: "private");
+            yield return SpanLineNode();
         }
         
         // 4. Semantic Name Native byte*[]
@@ -122,6 +134,7 @@ public static class PassEmitter
         {
             yield return FieldExpressionNode("_semanticNames", "byte*[]",
                 expression: $"new byte*[{context.InputLayout.Fields.Length}]", keywords: "private");
+            yield return SpanLineNode();
         }
     }
 
@@ -234,11 +247,37 @@ public static class PassEmitter
                 // 2. Prepare PipelineState
                 if (context.Model.Type != RenderPassKindModel.Common)
                 {
+                    string rootSignaturePrefix = context.Model.Type switch
+                    {
+                        RenderPassKindModel.Graphics => "Graphics",
+                        RenderPassKindModel.Compute => "Compute",
+                        _ => throw new ArgumentOutOfRangeException() // Never Reach
+                    };
+                    
                     yield return LineNode("cmd->SetPipelineState(_pipelineState);");
-                    yield return LineNode("cmd->SetGraphicsRootSignature(_rootSignature);");
+                    yield return LineNode($"cmd->Set{rootSignaturePrefix}RootSignature(_rootSignature);");
+                    yield return SpanLineNode();
+                    
+                    foreach (var parameter in context.DescriptorLayout.RootParameters)
+                    {
+                        string viewType = parameter.RootDescriptor!.Value.BindingType switch
+                        {
+                            ShaderBindingType.ConstantBuffer => "ConstantBuffer",
+                            ShaderBindingType.ShaderResource => "ShaderResource",
+                            _ => throw new ArgumentOutOfRangeException() // Never Reach
+                        };
+
+                        yield return LineNode($"cmd->Set{rootSignaturePrefix}Root{viewType}View({parameter.ParameterIndex}, {parameter.BaseResource}.GetGpuVirtualAddress());");
+                    }
+
+                    if (context.DescriptorLayout.TableParameter.TableRange.Count > 0)
+                    {
+                        yield return LineNode($"cmd->Set{rootSignaturePrefix}RootDescriptorTable({context.DescriptorLayout.TableParameter.ParameterIndex}, _descriptorTableHandle);");
+                    }
+                    
                     yield return SpanLineNode();
                 }
-                    
+                
                 // 3. Call User Execute Method
                 string targets = context.Model.Targets.Count > 0 ? "_targetHandles" : "null";
                 yield return LineNode($"D3D12CommandRecorder commandRecorder = new(cmd, {targets});");
@@ -299,24 +338,75 @@ public static class PassEmitter
 
     private static IEnumerable<IGenerationNode> InitializeRootSignatureStatements(PassEmitterContext context)
     {
-        // 0. Prepare RootSignatureDesc Flags
+        // 1. Prepare RootSignature Parameters
+        int numParameters = context.DescriptorLayout.ParameterCount;
+        string pParameters = "null";
+
+        if (numParameters > 0)
+        {
+            pParameters = "pParameters";
+            yield return LineNode($"RootParameter* pParameters = stackalloc RootParameter[{numParameters}];");
+
+            foreach (var parameter in context.DescriptorLayout.RootParameters)
+            {
+                var rootDescriptor = parameter.RootDescriptor!.Value;
+                
+                yield return LineNode(
+                    $"pParameters[{parameter.ParameterIndex}] = new(" +
+                    $"parameterType: {ResolveRootParameterType(rootDescriptor.BindingType)}, " +
+                    $"shaderVisibility: {ResolveShaderVisibility(parameter.ShaderStages)}, " +
+                    $"descriptor: new RootDescriptor(shaderRegister: {rootDescriptor.RootBaseRegister}, registerSpace: 0));");
+            }
+
+            if (context.DescriptorLayout.TableParameter.TableRange.Count > 0)
+            {
+                DescriptorParameter tableParameter = context.DescriptorLayout.TableParameter;
+                int descriptorRangeCount = tableParameter.TableRange.Count;
+
+                yield return LineNode($"DescriptorRange* pDescriptorRanges = stackalloc DescriptorRange[{descriptorRangeCount}];");
+
+                int descriptorOffset = 0;
+                for (int i = 0; i < descriptorRangeCount; i++)
+                {
+                    DescriptorTableRange range = tableParameter.TableRange[i];
+
+                    yield return LineNode(
+                        $"pDescriptorRanges[{i}] = new(" +
+                        $"rangeType: {ResolveDescriptorRangeType(range.BindingType)}, " +
+                        $"numDescriptors: {range.Count}, " +
+                        $"baseShaderRegister: {range.RangeBaseRegister}, " +
+                        $"registerSpace: 0, " +
+                        $"offsetInDescriptorsFromTableStart: {descriptorOffset});");
+
+                    descriptorOffset += range.Count;
+                }
+                
+                yield return SpanLineNode();
+                yield return LineNode(
+                    $"pParameters[{tableParameter.ParameterIndex}] = new(" +
+                    $"parameterType: RootParameterType.TypeDescriptorTable, " +
+                    $"shaderVisibility: {ResolveShaderVisibility(tableParameter.ShaderStages)}, " +
+                    $"descriptorTable: new RootDescriptorTable(" +
+                    $"numDescriptorRanges: {descriptorRangeCount}, " +
+                    $"pDescriptorRanges: pDescriptorRanges));");
+            }
+            
+            yield return SpanLineNode();
+        }
+        
+        // 2. Create RootSignature
         List<string> rootSignatureDescFlags = [ "RootSignatureFlags.None" ];
         if ( context.InputLayout != null)
             rootSignatureDescFlags.Add("RootSignatureFlags.AllowInputAssemblerInputLayout");
         
-        // 1. Create Variable and Set basic properties
         yield return LineNode("RootSignatureDesc rootSignatureDesc = new();");
         yield return LineNode($"rootSignatureDesc.Flags = {( rootSignatureDescFlags.Count > 0 ? string.Join(" | ", rootSignatureDescFlags) : "RootSignatureFlags.None")};");
-
-        // 2. Set Samples, TODO: Support Static Samples
         yield return LineNode("rootSignatureDesc.NumStaticSamplers = 0;");
-        yield return LineNode("rootSignatureDesc.PStaticSamplers = null;");
+        yield return LineNode("rootSignatureDesc.PStaticSamplers = null;"); // TODO: Support Static Samples
+        yield return LineNode($"rootSignatureDesc.NumParameters = {numParameters};");
+        yield return LineNode($"rootSignatureDesc.PParameters = {pParameters};");
         
-        // 3. Create Parameters, TODO: 
-        yield return LineNode("rootSignatureDesc.NumParameters = 0;");
-        yield return LineNode("rootSignatureDesc.PParameters = null;");
-        
-        // 4. Serialize and Compile Root Signature
+        // 3. Serialize and Compile Root Signature
         yield return LineNode("ComPtr<ID3D10Blob> signature = default;");
         yield return LineNode("ComPtr<ID3D10Blob> error = default;");
         yield return EmptyLineNode();
@@ -468,15 +558,45 @@ public static class PassEmitter
         throw new InvalidOperationException($"Resource '{resource}' is not declared by the pass.");
     }
 
-    private static string ResolveInputElementFormat(string type)
+    private static string ResolveInputElementFormat(string type) => type switch
     {
-        return type switch
+        "float" => "global::Silk.NET.DXGI.Format.FormatR32Float",
+        "float2" => "global::Silk.NET.DXGI.Format.FormatR32G32Float",
+        "float3" => "global::Silk.NET.DXGI.Format.FormatR32G32B32Float",
+        "float4" => "global::Silk.NET.DXGI.Format.FormatR32G32B32A32Float",
+        _ => throw new InvalidOperationException()
+    };
+
+    private static string ResolveRootParameterType(ShaderBindingType bindingType) => bindingType switch
+    {
+        ShaderBindingType.ConstantBuffer  => "RootParameterType.TypeCbv",
+        ShaderBindingType.ShaderResource  => "RootParameterType.TypeSrv",
+        ShaderBindingType.UnorderedAccess => "RootParameterType.TypeUav",
+        _ => throw new ArgumentOutOfRangeException()
+    };
+
+    private static string ResolveDescriptorRangeType(ShaderBindingType bindingType) => bindingType switch
+    {
+        ShaderBindingType.ConstantBuffer  => "DescriptorRangeType.Cbv",
+        ShaderBindingType.ShaderResource  => "DescriptorRangeType.Srv",
+        ShaderBindingType.UnorderedAccess => "DescriptorRangeType.Uav",
+        _ => throw new ArgumentOutOfRangeException()
+    };
+    
+    private static string ResolveShaderVisibility(ShaderStage[] shaderStages)
+    {
+        if (shaderStages.Length == 1)
         {
-            "float" => "global::Silk.NET.DXGI.Format.FormatR32Float",
-            "float2" => "global::Silk.NET.DXGI.Format.FormatR32G32Float",
-            "float3" => "global::Silk.NET.DXGI.Format.FormatR32G32B32Float",
-            "float4" => "global::Silk.NET.DXGI.Format.FormatR32G32B32A32Float",
-            _ => throw new InvalidOperationException()
-        };
+            return shaderStages[0] switch
+            {
+                ShaderStage.Vertex => "ShaderVisibility.Vertex",
+                ShaderStage.Pixel => "ShaderVisibility.Pixel",
+                ShaderStage.Compute => "ShaderVisibility.All", // D3D12_SHADER_VISIBILITY has no Compute value; compute pipelines always use All.
+                _ => throw new ArgumentOutOfRangeException() // Never Reach
+            };
+        }
+        
+        return "ShaderVisibility.All";
     }
+    
 }

@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using Silk.NET.Maths;
 using Silk.NET.Windowing;
 
 namespace Beehive.Framework.Graphics;
@@ -7,11 +8,11 @@ public interface IGraphicsSurface : IDisposable
 {
     bool VSync { get; set; }
     
+    Vector2D<uint> FrameSize { get; }
+    
     void Initialize(IWindow window);
     
     void Present();
-    
-    // void Resize(uint width, uint height);
 }
 
 public static partial class GraphicsSurfaceFactory

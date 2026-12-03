@@ -82,6 +82,60 @@
         </xs:restriction>
     </xs:simpleType>
 
+    <xs:simpleType name="SamplerFilterType">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="MinMagMipPoint"/>
+            <xs:enumeration value="MinMagPointMipLinear"/>
+            <xs:enumeration value="MinPointMagLinearMipPoint"/>
+            <xs:enumeration value="MinPointMagMipLinear"/>
+            <xs:enumeration value="MinLinearMagMipPoint"/>
+            <xs:enumeration value="MinLinearMagPointMipLinear"/>
+            <xs:enumeration value="MinMagLinearMipPoint"/>
+            <xs:enumeration value="MinMagMipLinear"/>
+            <xs:enumeration value="Anisotropic"/>
+            <xs:enumeration value="ComparisonMinMagMipPoint"/>
+            <xs:enumeration value="ComparisonMinMagPointMipLinear"/>
+            <xs:enumeration value="ComparisonMinPointMagLinearMipPoint"/>
+            <xs:enumeration value="ComparisonMinPointMagMipLinear"/>
+            <xs:enumeration value="ComparisonMinLinearMagMipPoint"/>
+            <xs:enumeration value="ComparisonMinLinearMagPointMipLinear"/>
+            <xs:enumeration value="ComparisonMinMagLinearMipPoint"/>
+            <xs:enumeration value="ComparisonMinMagMipLinear"/>
+            <xs:enumeration value="ComparisonAnisotropic"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="TextureAddressModeType">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="Wrap"/>
+            <xs:enumeration value="Mirror"/>
+            <xs:enumeration value="Clamp"/>
+            <xs:enumeration value="Border"/>
+            <xs:enumeration value="MirrorOnce"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="ComparisonFuncType">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="Never"/>
+            <xs:enumeration value="Less"/>
+            <xs:enumeration value="Equal"/>
+            <xs:enumeration value="LessEqual"/>
+            <xs:enumeration value="Greater"/>
+            <xs:enumeration value="NotEqual"/>
+            <xs:enumeration value="GreaterEqual"/>
+            <xs:enumeration value="Always"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="SamplerBorderColorType">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="TransparentBlack"/>
+            <xs:enumeration value="OpaqueBlack"/>
+            <xs:enumeration value="OpaqueWhite"/>
+        </xs:restriction>
+    </xs:simpleType>
+
     <!-- 2. Reusable attribute groups -->
 
     <xs:attributeGroup name="CSharpClassAttributes">
@@ -104,8 +158,10 @@
     <xs:group name="NonBackBufferParameterElements">
         <xs:choice>
             <xs:element name="Texture2D" type="tns:ParameterType"/>
+            <xs:element name="Texture2DArray" type="tns:ParameterType"/>
             <xs:element name="ConstantBuffer" type="tns:ConstantBufferParameterType"/>
             <xs:element name="StructuredBuffer" type="tns:StructuredBufferParameterType"/>
+            <xs:element name="RWStructuredBuffer" type="tns:RWStructuredBufferParameterType"/>
         </xs:choice>
     </xs:group>
 
@@ -114,6 +170,7 @@
             <xs:element name="ShaderResourceBinding" type="tns:ShaderBindingType"/>
             <xs:element name="ConstantBufferBinding" type="tns:ShaderBindingType"/>
             <xs:element name="UnorderedAccessBinding" type="tns:UnorderedAccessBindingType"/>
+            <xs:element name="SamplerBinding" type="tns:ShaderBindingType"/>
         </xs:choice>
     </xs:group>
 
@@ -134,6 +191,19 @@
         <xs:attribute name="OptimizeClearStencil" type="tns:ClearStencilType"/>
     </xs:complexType>
 
+    <!-- Texture2DArray shares the Texture2D attributes and adds an explicit slice count. -->
+    <xs:complexType name="Texture2DArrayResourceType">
+        <xs:complexContent>
+            <xs:extension base="tns:Texture2DResourceType">
+                <xs:attribute name="ArraySize" use="required">
+                    <xs:simpleType>
+                        <xs:restriction base="xs:positiveInteger"/>
+                    </xs:simpleType>
+                </xs:attribute>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
     <xs:complexType name="ConstantBufferResourceType">
         <xs:attribute name="Id" type="xs:NCName" use="required"/>
         <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
@@ -151,6 +221,41 @@
         </xs:attribute>
     </xs:complexType>
 
+    <!-- GPU-written structured buffers are UAV resources and are bound bindless.
+         CPU-uploaded StructuredBuffer resources always use direct SRV binding. -->
+    <xs:complexType name="RWStructuredBufferResourceType">
+        <xs:attribute name="Id" type="xs:NCName" use="required"/>
+        <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+        <xs:attribute name="Count" use="required">
+            <xs:simpleType>
+                <xs:restriction base="xs:unsignedInt">
+                    <xs:minInclusive value="1"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+    </xs:complexType>
+
+    <xs:complexType name="StaticSamplerResourceType">
+        <xs:attribute name="Id" type="xs:NCName" use="required"/>
+        <xs:attribute name="Filter" type="tns:SamplerFilterType" default="MinMagMipLinear"/>
+        <xs:attribute name="AddressU" type="tns:TextureAddressModeType" default="Clamp"/>
+        <xs:attribute name="AddressV" type="tns:TextureAddressModeType" default="Clamp"/>
+        <xs:attribute name="AddressW" type="tns:TextureAddressModeType" default="Clamp"/>
+        <xs:attribute name="MipLODBias" type="xs:float" default="0"/>
+        <xs:attribute name="MaxAnisotropy" default="16">
+            <xs:simpleType>
+                <xs:restriction base="xs:unsignedInt">
+                    <xs:minInclusive value="1"/>
+                    <xs:maxInclusive value="16"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="ComparisonFunc" type="tns:ComparisonFuncType" default="Always"/>
+        <xs:attribute name="BorderColor" type="tns:SamplerBorderColorType" default="TransparentBlack"/>
+        <xs:attribute name="MinLOD" type="xs:float" default="0"/>
+        <xs:attribute name="MaxLOD" type="xs:float" default="3.4028235E+38"/>
+    </xs:complexType>
+
     <!-- 5. Pass parameter and output types -->
 
     <xs:complexType name="ParameterType">
@@ -166,6 +271,14 @@
     </xs:complexType>
 
     <xs:complexType name="StructuredBufferParameterType">
+        <xs:complexContent>
+            <xs:extension base="tns:ParameterType">
+                <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:complexType name="RWStructuredBufferParameterType">
         <xs:complexContent>
             <xs:extension base="tns:ParameterType">
                 <xs:attributeGroup ref="tns:CSharpClassAttributes"/>
@@ -280,8 +393,10 @@
                             <xs:element name="BackBuffer" type="tns:BackBufferResourceType"/>
                             <xs:choice minOccurs="0" maxOccurs="unbounded">
                                 <xs:element name="Texture2D" type="tns:Texture2DResourceType"/>
+                                <xs:element name="Texture2DArray" type="tns:Texture2DArrayResourceType"/>
                                 <xs:element name="ConstantBuffer" type="tns:ConstantBufferResourceType"/>
                                 <xs:element name="StructuredBuffer" type="tns:StructuredBufferResourceType"/>
+                                <xs:element name="RWStructuredBuffer" type="tns:RWStructuredBufferResourceType"/>
                             </xs:choice>
                         </xs:sequence>
                     </xs:complexType>
@@ -397,6 +512,8 @@
                     <xs:complexType>
                         <xs:choice minOccurs="1" maxOccurs="unbounded">
                             <xs:element name="Texture2D" type="tns:Texture2DResourceType"/>
+                            <xs:element name="Texture2DArray" type="tns:Texture2DArrayResourceType"/>
+                            <xs:element name="StaticSampler" type="tns:StaticSamplerResourceType"/>
 <!--                            <xs:element name="StructuredBuffer" type="tns:StructuredBufferResourceType"/>-->
                         </xs:choice>
                     </xs:complexType>

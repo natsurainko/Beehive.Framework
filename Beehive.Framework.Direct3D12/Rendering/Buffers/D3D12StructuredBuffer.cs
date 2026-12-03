@@ -93,6 +93,8 @@ public unsafe class D3D12StructuredBuffer<TWrapper, TData> : IStructuredBuffer<T
     
     public D3D12GraphicsBuffer GetRenderBuffer() => _buffer;
     
+    public ulong GetGpuVirtualAddress() => _buffer.GetGpuVirtualAddress(); 
+    
     public void Upload(ID3D12GraphicsCommandList5* commandList, D3D12StagingBufferPool stagingBufferPool)
     {
         if (!_wrapper.Storage.TryGetDirtyRange(out int start, out int count)) return;

@@ -6,6 +6,7 @@
         <LayoutsOutputDirectory Condition="'$(LayoutsOutputDirectory)' == ''">$(MSBuildProjectDirectory)\Shaders\Generated</LayoutsOutputDirectory>
         <BufferLayoutsOutputFile Condition="'$(BufferLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)\BufferLayouts.hlsli</BufferLayoutsOutputFile>
         <InputLayoutsOutputFile Condition="'$(InputLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)\InputLayouts.hlsli</InputLayoutsOutputFile>
+        <BindingsOutputDirectory Condition="'$(BindingsOutputDirectory)' == ''">$(LayoutsOutputDirectory)\Bindings</BindingsOutputDirectory>
         <LayoutsCopyToOutput Condition="'$(LayoutsCopyToOutput)' == ''">true</LayoutsCopyToOutput>
     </PropertyGroup>
 
@@ -17,28 +18,32 @@
         BeforeTargets="CoreCompile"
         DependsOnTargets="ResolveReferences"
         Condition="'$(LayoutsEnable)' == 'true'"
-        Inputs="@(Compile);$(LayoutsTaskAssembly)"
-        Outputs="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)">
+        Inputs="@(Compile);**/*.pass.xml;$(LayoutsTaskAssembly)"
+        Outputs="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli">
 
         <ItemGroup>
             <_LayoutSource Include="@(Compile)" />
             <_LayoutReference Include="@(ReferencePath)" />
+            <_LayoutPassDefinition Include="**/*.pass.xml"
+                                   Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
         </ItemGroup>
 
         <GenerateHlslLayoutsTask
             Sources="@(_LayoutSource)"
             References="@(_LayoutReference)"
+            PassDefinitions="@(_LayoutPassDefinition)"
             OutputDirectory="$(LayoutsOutputDirectory)"
+            BindingsOutputDirectory="$(BindingsOutputDirectory)"
             DefineConstants="$(DefineConstants)" />
 
         <ItemGroup>
-            <FileWrites Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)" />
-            <None Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)"
+            <FileWrites Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli" />
+            <None Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli"
                   Condition="'$(LayoutsCopyToOutput)' == 'true'" />
         </ItemGroup>
     </Target>
 
     <Target Name="CleanHlslLayouts" AfterTargets="CoreClean">
-        <Delete Files="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile)" />
+        <Delete Files="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli" />
     </Target>
 </Project>

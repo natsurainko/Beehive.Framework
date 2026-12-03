@@ -11,7 +11,11 @@
     <RenderPass.InputLayout Class="Beehive.Framework.Demo.Rendering.Inputs.Vertex"/>
     
     <RenderPass.Shaders>
-        <VertexShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="VSMain"/>
+        <VertexShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="VSMain">
+            <VertexShader.Bindings>
+                <ConstantBufferBinding Name="frameConstants" Resource="FrameConstants"/>
+            </VertexShader.Bindings>
+        </VertexShader>
         <PixelShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="PSMain"/>
     </RenderPass.Shaders>
 

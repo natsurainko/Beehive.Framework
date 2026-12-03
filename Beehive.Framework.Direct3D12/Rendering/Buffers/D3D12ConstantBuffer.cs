@@ -20,6 +20,8 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
     private readonly D3D12GraphicsBuffer[] _buffers;
     private bool _disposed;
     
+    private uint _currentFrameIndex;
+    
     public uint BufferCount { get; }
     
     public TWrapper Value { get; }
@@ -49,11 +51,14 @@ public unsafe class D3D12ConstantBuffer<TWrapper, TData> : IConstantBuffer<TWrap
     }
     
     public D3D12GraphicsBuffer GetRenderBuffer(uint frameIndex) => _buffers[frameIndex];
+
+    public ulong GetGpuVirtualAddress() => _buffers[_currentFrameIndex].GetGpuVirtualAddress(); 
     
     public void Upload(uint frameIndex)
     {
         ref readonly TData snapshot = ref Value.Data;
         *_mappedPointers[frameIndex] = snapshot;
+        _currentFrameIndex = frameIndex;
     }
     
     public void Dispose()

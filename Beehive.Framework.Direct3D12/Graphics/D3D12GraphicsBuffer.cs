@@ -6,6 +6,12 @@ namespace Beehive.Framework.Direct3D12.Graphics;
 
 public class D3D12GraphicsBuffer(in ComPtr<ID3D12Resource> resource) : D3D12GraphicsResource(in resource)
 {
+    // GetGPUVirtualAddress is only valid for buffers; textures return NULL and
+    // trigger the GetgpuvirtualaddressInvalidResourceDimension debug-layer warning.
+    private readonly ulong _gpuAddress = resource.GetGPUVirtualAddress();
+
+    public ulong GetGpuVirtualAddress() => _gpuAddress;
+
     public static unsafe D3D12GraphicsBuffer Create(ID3D12Device* device, ulong size, ResourceStates initialState,
         ResourceFlags flags = ResourceFlags.None, ulong alignment = 0, HeapProperties? heapProperties = null)
     {

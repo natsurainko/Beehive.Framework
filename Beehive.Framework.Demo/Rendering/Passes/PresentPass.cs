@@ -1,4 +1,5 @@
-﻿using Beehive.Framework.Demo.Rendering.Inputs;
+﻿using System.Numerics;
+using Beehive.Framework.Demo.Rendering.Inputs;
 using Beehive.Framework.Generating.Rendering;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Graphics.Command;
@@ -11,12 +12,13 @@ using static Beehive.Framework.Demo.Rendering.Inputs.Vertex;
 namespace Beehive.Framework.Demo.Rendering.Passes;
 
 [RenderPass]
-public partial class PresentPass : IRenderPass, IGameUpdate
+public partial class PresentPass(IGraphicsSurface graphicsSurface) : IRenderPass, IGameUpdate
 {
-    private const float AspectRatio = 16f / 9f;
     private const float CameraDistance = 3f;
     private const float RotationSpeed = 0.8f;
 
+    private float _aspectRatio;
+    
     private static readonly Vertex[] CubeVertices =
     [
         // +Z
@@ -69,38 +71,34 @@ public partial class PresentPass : IRenderPass, IGameUpdate
 
     public void OnInitialized(IGraphicsResourceFactory factory)
     {
+        var frameSize = graphicsSurface.FrameSize;
+        _aspectRatio = (float)frameSize.X / frameSize.Y;
+        
         _cubeVertexBuffer = factory.CreateVertexBuffer(CubeVertices);
         _cubeIndexBuffer = factory.CreateIndexBuffer(CubeIndices);
     }
     
     public void Update(in GameUpdateTime gameUpdateTime)
     {
-        // float rotation = (float)gameUpdateTime.Total * RotationSpeed;
-        //
-        // Matrix4x4 world = Matrix4x4.CreateRotationY(rotation) * Matrix4x4.CreateRotationX(rotation * 0.5f);
-        // Matrix4x4 worldInverseTranspose = Matrix4x4.Transpose(
-        //     Matrix4x4.Invert(world, out var worldInverse) ? worldInverse : Matrix4x4.Identity);
-        //
-        // Vector3 cameraPosition = new(0f, 0f, CameraDistance);
-        // Matrix4x4 view = Matrix4x4.CreateLookAt(cameraPosition, Vector3.Zero, Vector3.UnitY);
-        // Matrix4x4 projection = Matrix4x4.CreatePerspectiveFieldOfView(
-        //     MathF.PI / 3f, AspectRatio, 0.1f, 100f);
-        //
-        // FrameConstants.Value.ViewMatrix = view;
-        // FrameConstants.Value.ProjectionMatrix = projection;
-        // FrameConstants.Value.ViewProjectionMatrix = view * projection;
-        // FrameConstants.Value.CameraPosition = cameraPosition;
-        //
-        // ObjectConstants[0].World = world;
-        // ObjectConstants[0].WorldInverseTranspose = worldInverseTranspose;
+        float rotation = (float)gameUpdateTime.Total * RotationSpeed;
+        Vector3 cameraPosition = new(
+            MathF.Sin(rotation) * CameraDistance,
+            CameraDistance * 0.5f,
+            MathF.Cos(rotation) * CameraDistance);
+
+        Matrix4x4 view = Matrix4x4.CreateLookAt(cameraPosition, Vector3.Zero, Vector3.UnitY);
+        Matrix4x4 projection = Matrix4x4.CreatePerspectiveFieldOfView(
+            MathF.PI / 3f, _aspectRatio, 0.1f, 100f);
+
+        var constantsValue = FrameConstants.Value;
+        constantsValue.ViewMatrix = view;
+        constantsValue.ProjectionMatrix = projection;
+        constantsValue.ViewProjectionMatrix = view * projection;
+        constantsValue.CameraPosition = cameraPosition;
     }
     
-    // public void OnResized(uint width, uint height)
-    // {
-    //     _width = width;
-    //     _height = height;
-    // }
-    
+    public void OnResized(uint width, uint height) => _aspectRatio = (float)width / height;
+
     public void Execute<TRecorder>(TRecorder recorder) where TRecorder : struct, ICommandRecorder
     {
         recorder.ClearColorTarget(Targets.BackBuffer, in _clearColor);

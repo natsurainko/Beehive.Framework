@@ -46,6 +46,60 @@ public enum UavAccessModel
     [XmlEnum("ReadWrite")] ReadWrite,
 }
 
+/// <summary>Sampler filtering mode.</summary>
+public enum SamplerFilterModel
+{
+    [XmlEnum("MinMagMipPoint")]                        MinMagMipPoint,
+    [XmlEnum("MinMagPointMipLinear")]                  MinMagPointMipLinear,
+    [XmlEnum("MinPointMagLinearMipPoint")]             MinPointMagLinearMipPoint,
+    [XmlEnum("MinPointMagMipLinear")]                  MinPointMagMipLinear,
+    [XmlEnum("MinLinearMagMipPoint")]                  MinLinearMagMipPoint,
+    [XmlEnum("MinLinearMagPointMipLinear")]            MinLinearMagPointMipLinear,
+    [XmlEnum("MinMagLinearMipPoint")]                  MinMagLinearMipPoint,
+    [XmlEnum("MinMagMipLinear")]                       MinMagMipLinear,
+    [XmlEnum("Anisotropic")]                           Anisotropic,
+    [XmlEnum("ComparisonMinMagMipPoint")]              ComparisonMinMagMipPoint,
+    [XmlEnum("ComparisonMinMagPointMipLinear")]        ComparisonMinMagPointMipLinear,
+    [XmlEnum("ComparisonMinPointMagLinearMipPoint")]   ComparisonMinPointMagLinearMipPoint,
+    [XmlEnum("ComparisonMinPointMagMipLinear")]        ComparisonMinPointMagMipLinear,
+    [XmlEnum("ComparisonMinLinearMagMipPoint")]        ComparisonMinLinearMagMipPoint,
+    [XmlEnum("ComparisonMinLinearMagPointMipLinear")]  ComparisonMinLinearMagPointMipLinear,
+    [XmlEnum("ComparisonMinMagLinearMipPoint")]        ComparisonMinMagLinearMipPoint,
+    [XmlEnum("ComparisonMinMagMipLinear")]             ComparisonMinMagMipLinear,
+    [XmlEnum("ComparisonAnisotropic")]                 ComparisonAnisotropic,
+}
+
+/// <summary>Texture coordinate addressing mode.</summary>
+public enum TextureAddressModeModel
+{
+    [XmlEnum("Wrap")]       Wrap,
+    [XmlEnum("Mirror")]     Mirror,
+    [XmlEnum("Clamp")]      Clamp,
+    [XmlEnum("Border")]     Border,
+    [XmlEnum("MirrorOnce")] MirrorOnce,
+}
+
+/// <summary>Sampler comparison function.</summary>
+public enum ComparisonFuncModel
+{
+    [XmlEnum("Never")]        Never,
+    [XmlEnum("Less")]         Less,
+    [XmlEnum("Equal")]        Equal,
+    [XmlEnum("LessEqual")]    LessEqual,
+    [XmlEnum("Greater")]      Greater,
+    [XmlEnum("NotEqual")]     NotEqual,
+    [XmlEnum("GreaterEqual")] GreaterEqual,
+    [XmlEnum("Always")]       Always,
+}
+
+/// <summary>Static sampler border color.</summary>
+public enum SamplerBorderColorModel
+{
+    [XmlEnum("TransparentBlack")] TransparentBlack,
+    [XmlEnum("OpaqueBlack")]      OpaqueBlack,
+    [XmlEnum("OpaqueWhite")]      OpaqueWhite,
+}
+
 #endregion
 
 #region RenderPipeline root
@@ -81,8 +135,10 @@ public sealed class PipelineResourcesModel
     /// <summary>Resources in document order.</summary>
     [XmlElement("BackBuffer", typeof(BackBufferResourceModel))]
     [XmlElement("Texture2D", typeof(Texture2DResourceModel))]
+    [XmlElement("Texture2DArray", typeof(Texture2DArrayResourceModel))]
     [XmlElement("ConstantBuffer", typeof(ConstantBufferResourceModel))]
     [XmlElement("StructuredBuffer", typeof(StructuredBufferResourceModel))]
+    [XmlElement("RWStructuredBuffer", typeof(RWStructuredBufferResourceModel))]
     public List<RenderResourceModel> Items { get; set; } = [];
 
     /// <summary>The single back-buffer resource.</summary>
@@ -93,13 +149,21 @@ public sealed class PipelineResourcesModel
     [XmlIgnore]
     public IEnumerable<Texture2DResourceModel> Textures => Items.OfType<Texture2DResourceModel>();
 
+    /// <summary>Texture2DArray resources.</summary>
+    [XmlIgnore]
+    public IEnumerable<Texture2DArrayResourceModel> TextureArrays => Items.OfType<Texture2DArrayResourceModel>();
+
     /// <summary>Constant buffer resources.</summary>
     [XmlIgnore]
     public IEnumerable<ConstantBufferResourceModel> ConstantBuffers => Items.OfType<ConstantBufferResourceModel>();
 
-    /// <summary>Structured buffer resources.</summary>
+    /// <summary>CPU-uploaded structured buffer resources.</summary>
     [XmlIgnore]
     public IEnumerable<StructuredBufferResourceModel> StructuredBuffers => Items.OfType<StructuredBufferResourceModel>();
+
+    /// <summary>GPU-written structured buffer resources.</summary>
+    [XmlIgnore]
+    public IEnumerable<RWStructuredBufferResourceModel> RWStructuredBuffers => Items.OfType<RWStructuredBufferResourceModel>();
 }
 
 /// <summary>Pass collection of a pipeline.</summary>
@@ -203,8 +267,8 @@ public sealed class BackBufferResourceModel : RenderResourceModel
 {
 }
 
-/// <summary>A Texture2D resource declaration.</summary>
-public sealed class Texture2DResourceModel : RenderResourceModel
+/// <summary>Shared declaration attributes of 2D texture resources.</summary>
+public abstract class TextureResourceModel : RenderResourceModel
 {
     /// <summary>Texture format.</summary>
     [XmlAttribute("Format")]
@@ -291,6 +355,25 @@ public sealed class Texture2DResourceModel : RenderResourceModel
     }
 }
 
+/// <summary>A Texture2D resource declaration.</summary>
+public sealed class Texture2DResourceModel : TextureResourceModel
+{
+}
+
+/// <summary>A Texture2DArray resource declaration.</summary>
+public sealed class Texture2DArrayResourceModel : TextureResourceModel
+{
+    /// <summary>Number of array slices; must be at least 1.</summary>
+    [XmlAttribute("ArraySize")]
+    public uint ArraySize
+    {
+        get => field;
+        set => field = value >= 1
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), "ArraySize must be >= 1.");
+    }
+}
+
 /// <summary>A constant buffer resource declaration.</summary>
 public sealed class ConstantBufferResourceModel : RenderResourceModel
 {
@@ -327,6 +410,84 @@ public sealed class StructuredBufferResourceModel : RenderResourceModel
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), "Count must be >= 1.");
     }
+}
+
+/// <summary>A read-write structured buffer resource declaration.</summary>
+public sealed class RWStructuredBufferResourceModel : RenderResourceModel
+{
+    /// <summary>Fully-qualified CLR type name.</summary>
+    [XmlAttribute("Class")]
+    public string Class
+    {
+        get => field;
+        set => field = !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new ArgumentException("Class must be a non-empty token.", nameof(value));
+    }
+
+    /// <summary>Number of elements; must be at least 1.</summary>
+    [XmlAttribute("Count")]
+    public uint Count
+    {
+        get => field;
+        set => field = value >= 1
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), "Count must be >= 1.");
+    }
+}
+
+/// <summary>A static sampler resource declaration.</summary>
+public sealed class StaticSamplerResourceModel : RenderResourceModel
+{
+    /// <summary>Filtering mode; defaults to <see cref="SamplerFilterModel.MinMagMipLinear"/>.</summary>
+    [XmlAttribute("Filter")]
+    [DefaultValue(SamplerFilterModel.MinMagMipLinear)]
+    public SamplerFilterModel Filter { get; set; } = SamplerFilterModel.MinMagMipLinear;
+
+    /// <summary>Address mode for the U coordinate; defaults to <see cref="TextureAddressModeModel.Clamp"/>.</summary>
+    [XmlAttribute("AddressU")]
+    [DefaultValue(TextureAddressModeModel.Clamp)]
+    public TextureAddressModeModel AddressU { get; set; } = TextureAddressModeModel.Clamp;
+
+    /// <summary>Address mode for the V coordinate; defaults to <see cref="TextureAddressModeModel.Clamp"/>.</summary>
+    [XmlAttribute("AddressV")]
+    [DefaultValue(TextureAddressModeModel.Clamp)]
+    public TextureAddressModeModel AddressV { get; set; } = TextureAddressModeModel.Clamp;
+
+    /// <summary>Address mode for the W coordinate; defaults to <see cref="TextureAddressModeModel.Clamp"/>.</summary>
+    [XmlAttribute("AddressW")]
+    [DefaultValue(TextureAddressModeModel.Clamp)]
+    public TextureAddressModeModel AddressW { get; set; } = TextureAddressModeModel.Clamp;
+
+    /// <summary>Offset applied to the calculated mipmap level; defaults to 0.</summary>
+    [XmlAttribute("MipLODBias")]
+    [DefaultValue(0f)]
+    public float MipLODBias { get; set; }
+
+    /// <summary>Maximum anisotropy in [1, 16]; defaults to 16.</summary>
+    [XmlAttribute("MaxAnisotropy")]
+    [DefaultValue(16u)]
+    public uint MaxAnisotropy { get; set; } = 16;
+
+    /// <summary>Comparison function; defaults to <see cref="ComparisonFuncModel.Always"/>.</summary>
+    [XmlAttribute("ComparisonFunc")]
+    [DefaultValue(ComparisonFuncModel.Always)]
+    public ComparisonFuncModel ComparisonFunc { get; set; } = ComparisonFuncModel.Always;
+
+    /// <summary>Border color; defaults to <see cref="SamplerBorderColorModel.TransparentBlack"/>.</summary>
+    [XmlAttribute("BorderColor")]
+    [DefaultValue(SamplerBorderColorModel.TransparentBlack)]
+    public SamplerBorderColorModel BorderColor { get; set; } = SamplerBorderColorModel.TransparentBlack;
+
+    /// <summary>Minimum mipmap LOD; defaults to 0.</summary>
+    [XmlAttribute("MinLOD")]
+    [DefaultValue(0f)]
+    public float MinLOD { get; set; }
+
+    /// <summary>Maximum mipmap LOD; defaults to <see cref="float.MaxValue"/>.</summary>
+    [XmlAttribute("MaxLOD")]
+    [DefaultValue(float.MaxValue)]
+    public float MaxLOD { get; set; } = float.MaxValue;
 }
 
 #endregion
@@ -392,13 +553,21 @@ public sealed class RenderPassParametersModel
     [XmlElement("Texture2D")]
     public List<ParameterModel> Textures { get; set; } = [];
 
+    /// <summary>Texture2DArray parameters.</summary>
+    [XmlElement("Texture2DArray")]
+    public List<ParameterModel> TextureArrays { get; set; } = [];
+
     /// <summary>Constant buffer parameters.</summary>
     [XmlElement("ConstantBuffer")]
     public List<ConstantBufferParameterModel> ConstantBuffers { get; set; } = [];
 
-    /// <summary>Structured buffer parameters.</summary>
+    /// <summary>CPU-uploaded structured buffer parameters.</summary>
     [XmlElement("StructuredBuffer")]
     public List<StructuredBufferParameterModel> StructuredBuffers { get; set; } = [];
+
+    /// <summary>GPU-written structured buffer parameters.</summary>
+    [XmlElement("RWStructuredBuffer")]
+    public List<RWStructuredBufferParameterModel> RWStructuredBuffers { get; set; } = [];
 }
 
 /// <summary>A generic named parameter.</summary>
@@ -417,7 +586,7 @@ public sealed class ConstantBufferParameterModel : ParameterModel
     public string Class { get; set; }
 }
 
-/// <summary>A structured buffer parameter.</summary>
+/// <summary>A CPU-uploaded structured buffer parameter.</summary>
 public sealed class StructuredBufferParameterModel : ParameterModel
 {
     /// <summary>Fully-qualified CLR type name.</summary>
@@ -425,13 +594,32 @@ public sealed class StructuredBufferParameterModel : ParameterModel
     public string Class { get; set; }
 }
 
+/// <summary>A GPU-written structured buffer parameter.</summary>
+public sealed class RWStructuredBufferParameterModel : ParameterModel
+{
+    /// <summary>Fully-qualified CLR type name.</summary>
+    [XmlAttribute("Class")]
+    public string Class { get; set; }
+}
+
 /// <summary>Local resource declarations of a render pass.</summary>
-/// <remarks>Only Texture2D is allowed; BackBuffer and ConstantBuffer are excluded by the XSD.</remarks>
+/// <remarks>
+/// BackBuffer and ConstantBuffer are excluded by the XSD. Static samplers are
+/// declared locally and referenced by <see cref="SamplerBindingModel"/>.
+/// </remarks>
 public sealed class RenderPassResourcesModel
 {
     /// <summary>Texture2D resources.</summary>
     [XmlElement("Texture2D")]
     public List<Texture2DResourceModel> Textures { get; set; } = [];
+
+    /// <summary>Texture2DArray resources.</summary>
+    [XmlElement("Texture2DArray")]
+    public List<Texture2DArrayResourceModel> TextureArrays { get; set; } = [];
+
+    /// <summary>Static sampler resources.</summary>
+    [XmlElement("StaticSampler")]
+    public List<StaticSamplerResourceModel> StaticSamplers { get; set; } = [];
 }
 
 /// <summary>Vertex input layout descriptor.</summary>
@@ -460,6 +648,15 @@ public abstract class ShaderStageModel
     /// <summary>Entry-point name.</summary>
     [XmlAttribute("EntryPoint")]
     public string EntryPoint { get; set; }
+
+    /// <summary>Resource bindings of this stage.</summary>
+    /// <remarks>
+    /// Serialized by each derived stage with its stage-specific element name.
+    /// <see cref="XmlIgnoreAttribute"/> is required here; otherwise the serializer
+    /// rejects the derived override for having different custom attributes.
+    /// </remarks>
+    [XmlIgnore]
+    public abstract ShaderBindingsModel? Bindings { get; set; }
 
     /// <summary>Stage kind.</summary>
     [XmlIgnore]
@@ -498,7 +695,7 @@ public sealed class VertexShaderModel : ShaderStageModel
 {
     /// <summary>Resource bindings of this stage.</summary>
     [XmlElement("VertexShader.Bindings")]
-    public ShaderBindingsModel? Bindings { get; set; }
+    public override ShaderBindingsModel? Bindings { get; set; }
 
     /// <inheritdoc />
     public override ShaderStage Stage => ShaderStage.Vertex;
@@ -509,7 +706,7 @@ public sealed class PixelShaderModel : ShaderStageModel
 {
     /// <summary>Resource bindings of this stage.</summary>
     [XmlElement("PixelShader.Bindings")]
-    public ShaderBindingsModel? Bindings { get; set; }
+    public override ShaderBindingsModel? Bindings { get; set; }
 
     /// <inheritdoc />
     public override ShaderStage Stage => ShaderStage.Pixel;
@@ -520,24 +717,33 @@ public sealed class ComputeShaderModel : ShaderStageModel
 {
     /// <summary>Resource bindings of this stage.</summary>
     [XmlElement("ComputeShader.Bindings")]
-    public ShaderBindingsModel? Bindings { get; set; }
+    public override ShaderBindingsModel? Bindings { get; set; }
 
     /// <inheritdoc />
     public override ShaderStage Stage => ShaderStage.Compute;
+}
+
+public enum ShaderBindingType
+{
+    ConstantBuffer,
+    ShaderResource,
+    UnorderedAccess,
+    Sampler
 }
 
 /// <summary>Resource bindings of a single shader stage.</summary>
 public sealed class ShaderBindingsModel
 {
     /// <summary>Ordered binding entries.</summary>
-    [XmlElement("ShaderResourceBinding", typeof(ShaderBindingModel))]
     [XmlElement("ConstantBufferBinding", typeof(ConstantBufferBindingModel))]
+    [XmlElement("ShaderResourceBinding", typeof(ShaderResourceBindingModel))]
     [XmlElement("UnorderedAccessBinding", typeof(UnorderedAccessBindingModel))]
+    [XmlElement("SamplerBinding", typeof(SamplerBindingModel))]
     public List<ShaderBindingModel> Items { get; set; } = [];
 }
 
 /// <summary>A shader resource binding.</summary>
-public class ShaderBindingModel
+public abstract class ShaderBindingModel
 {
     /// <summary>Binding name declared by the shader.</summary>
     [XmlAttribute("Name")]
@@ -546,10 +752,23 @@ public class ShaderBindingModel
     /// <summary>Resource identifier.</summary>
     [XmlAttribute("Resource")]
     public string Resource { get; set; }
+    
+    /// <summary>Binding type.</summary>
+    [XmlIgnore]
+    public abstract ShaderBindingType BindingType { get; }
 }
 
 /// <summary>A constant buffer binding.</summary>
-public sealed class ConstantBufferBindingModel : ShaderBindingModel { }
+public sealed class ConstantBufferBindingModel : ShaderBindingModel
+{
+    public override ShaderBindingType BindingType => ShaderBindingType.ConstantBuffer;
+}
+
+/// <summary>A shader resource binding.</summary>
+public sealed class ShaderResourceBindingModel : ShaderBindingModel
+{
+    public override ShaderBindingType BindingType => ShaderBindingType.ShaderResource;
+}
 
 /// <summary>An unordered access binding.</summary>
 public sealed class UnorderedAccessBindingModel : ShaderBindingModel
@@ -558,6 +777,14 @@ public sealed class UnorderedAccessBindingModel : ShaderBindingModel
     [XmlAttribute("Access")]
     [DefaultValue(UavAccessModel.ReadWrite)]
     public UavAccessModel Access { get; set; } = UavAccessModel.ReadWrite;
+    
+    public override ShaderBindingType BindingType => ShaderBindingType.UnorderedAccess;
+}
+
+/// <summary>A static sampler binding referencing a pass-local StaticSampler resource.</summary>
+public sealed class SamplerBindingModel : ShaderBindingModel
+{
+    public override ShaderBindingType BindingType => ShaderBindingType.Sampler;
 }
 
 /// <summary>A render target of a render pass.</summary>
