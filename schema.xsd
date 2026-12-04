@@ -583,13 +583,12 @@
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
-                <!-- ConstantBuffer is not an output; exportable references are checked below. -->
+                <!-- ConstantBuffer and StructuredBuffer are not outputs; exportable references are checked below. -->
                 <xs:element name="RenderPass.Outputs" minOccurs="0">
                     <xs:complexType>
                         <xs:choice minOccurs="1" maxOccurs="unbounded">
                             <xs:element name="Texture2D" type="tns:OutputType"/>
-                            <xs:element name="BackBuffer" type="tns:OutputType"/>
-                            <xs:element name="StructuredBuffer" type="tns:OutputType"/>
+                            <xs:element name="RWStructuredBuffer" type="tns:OutputType"/>
                         </xs:choice>
                     </xs:complexType>
                 </xs:element>
@@ -602,7 +601,7 @@
             <xs:field xpath="@Name|@Id"/>
         </xs:key>
         <xs:key name="PassExportableResourceKey">
-            <xs:selector xpath="tns:RenderPass.Parameters/tns:Texture2D|tns:RenderPass.Parameters/tns:BackBuffer|tns:RenderPass.Parameters/tns:StructuredBuffer|tns:RenderPass.Resources/*"/>
+            <xs:selector xpath="tns:RenderPass.Parameters/tns:Texture2D|tns:RenderPass.Parameters/tns:Texture2DArray|tns:RenderPass.Parameters/tns:RWStructuredBuffer|tns:RenderPass.Resources/tns:Texture2D|tns:RenderPass.Resources/tns:Texture2DArray"/>
             <xs:field xpath="@Name|@Id"/>
         </xs:key>
         <xs:key name="PassOutputKey">

@@ -1,5 +1,5 @@
-﻿#include "/Generated/InputLayouts.hlsli"
-#include "/Generated/Bindings/GeometryPass.Bindings.hlsli"
+﻿#include "Generated/InputLayouts.hlsli"
+#include "Generated/Bindings/GeometryPass.Bindings.hlsli"
 
 struct VSOutput
 {

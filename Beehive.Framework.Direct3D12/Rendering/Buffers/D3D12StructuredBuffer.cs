@@ -97,7 +97,6 @@ public unsafe class D3D12StructuredBuffer<TWrapper, TData> : IStructuredBuffer<T
 
     public ulong GetGpuVirtualAddress() => _buffer.GetGpuVirtualAddress();
 
-    /// <summary>Creates a structured-buffer shader-resource view for this buffer.</summary>
     public unsafe void CreateShaderResourceView(ID3D12Device* device, CpuDescriptorHandle handle)
     {
         ShaderResourceViewDesc desc = new()

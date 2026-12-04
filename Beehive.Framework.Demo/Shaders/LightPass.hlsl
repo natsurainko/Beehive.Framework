@@ -1,6 +1,6 @@
-#include "/Generated/BufferLayouts.hlsli"
-#include "/Generated/Bindings/LightPass.Bindings.hlsli"
-#include "/Include/Depth.hlsli"
+#include "Generated/BufferLayouts.hlsli"
+#include "Generated/Bindings/LightPass.Bindings.hlsli"
+#include "Include/Depth.hlsli"
 
 struct VSOutput
 {

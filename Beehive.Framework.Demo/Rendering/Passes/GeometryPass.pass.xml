@@ -23,8 +23,8 @@
     </RenderPass.Shaders>
 
     <RenderPass.Targets>
-        <DepthStencilTarget Resource="Depth" ClearDepth="1.0"/>
         <ColorTarget Resource="Normal" ClearColor="0 0 0 1"/>
+        <DepthStencilTarget Resource="Depth" ClearDepth="1.0"/>
     </RenderPass.Targets>
 
     <RenderPass.Outputs>

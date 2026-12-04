@@ -6,7 +6,6 @@ using Beehive.Framework.Graphics.Command;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Rendering.Buffers;
 using Beehive.Framework.Runtime;
-using Silk.NET.Maths;
 using static Beehive.Framework.Demo.Rendering.Inputs.Vertex;
 
 namespace Beehive.Framework.Demo.Rendering.Passes;

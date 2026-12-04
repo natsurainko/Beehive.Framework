@@ -21,6 +21,12 @@ public static class NameHelper
     public static string GetStructuredBufferType(StructuredBufferResourceModel structuredBufferModel)
         => GetStructuredBufferType(structuredBufferModel.Class);
 
+    public static string GetRWStructuredBufferType(RWStructuredBufferParameterModel rwStructuredBufferModel)
+        => GetRWStructuredBufferType(rwStructuredBufferModel.Class);
+
+    public static string GetRWStructuredBufferType(RWStructuredBufferResourceModel rwStructuredBufferModel)
+        => GetRWStructuredBufferType(rwStructuredBufferModel.Class);
+
     private static string GetConstantBufferType(string className)
     {
         string typeFullName = className.GetQualifiedTypeName();
@@ -31,6 +37,12 @@ public static class NameHelper
     {
         string typeFullName = className.GetQualifiedTypeName();
         return $"D3D12StructuredBuffer<{typeFullName}.D3D12.StructuredBufferWrapper, {typeFullName}.Layout>";
+    }
+
+    private static string GetRWStructuredBufferType(string className)
+    {
+        string typeFullName = className.GetQualifiedTypeName();
+        return $"D3D12RWStructuredBuffer<{typeFullName}.Layout>";
     }
     
     public static string GetD3D12TextureFormat(TextureFormatModel format) => format switch
@@ -54,6 +66,22 @@ public static class NameHelper
         "float4" => "global::Silk.NET.DXGI.Format.FormatR32G32B32A32Float",
         _ => throw new ArgumentOutOfRangeException()
     };
+
+    public static string GetD3D12DescriptorRangeType(ShaderBindingType bindingType) => bindingType switch
+    {
+        ShaderBindingType.ConstantBuffer => "DescriptorRangeType.Cbv",
+        ShaderBindingType.ShaderResource => "DescriptorRangeType.Srv",
+        ShaderBindingType.UnorderedAccess => "DescriptorRangeType.Uav",
+        _ => throw new ArgumentOutOfRangeException()
+    };
+
+    public static string GetD3D12RootParameterType(ShaderBindingType bindingType) => bindingType switch
+    {
+        ShaderBindingType.ConstantBuffer => "RootParameterType.TypeCbv",
+        ShaderBindingType.ShaderResource => "RootParameterType.TypeSrv",
+        ShaderBindingType.UnorderedAccess => "RootParameterType.TypeUav",
+        _ => throw new ArgumentOutOfRangeException()
+    };
     
     public static string GetIdentifier(this ResourceReference reference) => reference.IsResource ? reference.Name.ToFieldName() : reference.Name;
     
@@ -68,6 +96,10 @@ public static class NameHelper
             => GetStructuredBufferType(structuredBuffer),
         ResourceKind.StructuredBuffer when reference.As<StructuredBufferResourceModel>() is { } structuredBufferResource
             => GetStructuredBufferType(structuredBufferResource),
+        ResourceKind.RWStructuredBuffer when reference.As<RWStructuredBufferParameterModel>() is { } rwStructuredBuffer
+            => GetRWStructuredBufferType(rwStructuredBuffer),
+        ResourceKind.RWStructuredBuffer when reference.As<RWStructuredBufferResourceModel>() is { } rwStructuredBufferResource
+            => GetRWStructuredBufferType(rwStructuredBufferResource),
         _ => null
     };
 }

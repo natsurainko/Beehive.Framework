@@ -943,21 +943,16 @@ public sealed class RenderPassOutputsModel
 {
     /// <summary>Outputs in document order.</summary>
     [XmlElement("Texture2D", typeof(Texture2DOutputModel))]
-    [XmlElement("BackBuffer", typeof(BackBufferOutputModel))]
-    [XmlElement("StructuredBuffer", typeof(StructuredBufferOutputModel))]
+    [XmlElement("RWStructuredBuffer", typeof(RWStructuredBufferOutputModel))]
     public List<OutputModel> Items { get; set; } = [];
 
-    /// <summary>Texture2D outputs.</summary>
+    /// <summary>Texture outputs (Texture2D or Texture2DArray).</summary>
     [XmlIgnore]
     public IEnumerable<Texture2DOutputModel> Textures => Items.OfType<Texture2DOutputModel>();
 
-    /// <summary>BackBuffer outputs.</summary>
+    /// <summary>Read-write structured buffer outputs.</summary>
     [XmlIgnore]
-    public IEnumerable<BackBufferOutputModel> BackBuffers => Items.OfType<BackBufferOutputModel>();
-
-    /// <summary>Structured buffer outputs.</summary>
-    [XmlIgnore]
-    public IEnumerable<StructuredBufferOutputModel> StructuredBuffers => Items.OfType<StructuredBufferOutputModel>();
+    public IEnumerable<RWStructuredBufferOutputModel> RWStructuredBuffers => Items.OfType<RWStructuredBufferOutputModel>();
 }
 
 /// <summary>An exported output.</summary>
@@ -972,19 +967,10 @@ public class OutputModel
     public string Resource { get; set; }
 }
 
-/// <summary>A Texture2D output.</summary>
-public sealed class Texture2DOutputModel : OutputModel
-{
-}
+/// <summary>A texture output (Texture2D or Texture2DArray).</summary>
+public sealed class Texture2DOutputModel : OutputModel;
 
-/// <summary>A BackBuffer output.</summary>
-public sealed class BackBufferOutputModel : OutputModel
-{
-}
-
-/// <summary>A structured buffer output.</summary>
-public sealed class StructuredBufferOutputModel : OutputModel
-{
-}
+/// <summary>A read-write structured buffer output.</summary>
+public sealed class RWStructuredBufferOutputModel : OutputModel;
 
 #endregion

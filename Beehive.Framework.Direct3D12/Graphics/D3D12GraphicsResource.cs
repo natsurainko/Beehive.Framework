@@ -3,10 +3,6 @@ using Silk.NET.Direct3D12;
 
 namespace Beehive.Framework.Direct3D12.Graphics;
 
-/// <summary>
-/// Resource usage collected across all passes of a render pipeline. Creation
-/// parameters that depend on how a resource is viewed are derived from it.
-/// </summary>
 [Flags]
 public enum D3D12GraphicsResourceUsage
 {

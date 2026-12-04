@@ -108,7 +108,7 @@ public static class HlslShaderBindingEmitter
 
         return reference.Kind switch
         {
-            ResourceKind.BackBuffer or ResourceKind.Texture2D
+            ResourceKind.Texture2D
                 => ResolveTextureType(binding, $"Texture2D<{textureElementType}>", $"RWTexture2D<{textureElementType}>"),
             ResourceKind.Texture2DArray
                 => ResolveTextureType(binding, $"Texture2DArray<{textureElementType}>", $"RWTexture2DArray<{textureElementType}>"),

@@ -25,6 +25,7 @@
 
     <ItemGroup>
         <Using Include="Beehive.Framework.Direct3D12.SourceGenerator.NameHelper" Static="true" />
+        <Using Include="Beehive.Framework.Direct3D12.SourceGenerator.Helpers.TextureEmitterHelper" Static="true" />
         <Using Include="Nrk.SourceGenerator.Common.Node.GenerationNode" Static="true" />
     </ItemGroup>
 
