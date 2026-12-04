@@ -8,11 +8,16 @@
     </RenderPipeline.Resources>
     
     <RenderPipeline.Passes>
+        <RenderPass Id="Geometry" Definition="Passes/GeometryPass.pass.xml">
+            <RenderPass.Bindings>
+                <ResourceBinding Name="FrameConstants" Resource="FrameConstants"/>
+            </RenderPass.Bindings>
+        </RenderPass>
         <RenderPass Id="Present" Definition="Passes/PresentPass.pass.xml">
             <RenderPass.Bindings>
                 <ResourceBinding Name="BackBuffer" Resource="BackBuffer"/>
                 <ResourceBinding Name="FrameConstants" Resource="FrameConstants"/>
-                <ResourceBinding Name="ObjectConstants" Resource="ObjectConstants"/>
+                <ResourceBinding Name="Depth" SourcePass="Geometry" Output="Depth"/>
             </RenderPass.Bindings>
         </RenderPass>
     </RenderPipeline.Passes>

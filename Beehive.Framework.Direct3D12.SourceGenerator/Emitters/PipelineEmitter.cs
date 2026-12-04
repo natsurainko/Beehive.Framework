@@ -274,7 +274,7 @@ public static class PipelineEmitter
                         yield return LineNode($"{fieldName}.{bindingModel.Name} = {bindingModel.SourcePass!.ToFieldName()}.{bindingModel.Output};");
                     }
                     
-                    yield return LineNode($"{fieldName}.InitializePass(_graphicsDevice, resourceFactory);");
+                    yield return LineNode($"{fieldName}.InitializePass(_graphicsDevice, _heapSet, resourceFactory);");
                 }
             }
             

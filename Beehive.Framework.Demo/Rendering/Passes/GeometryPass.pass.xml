@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<RenderPass xmlns="https://natsurainko.github.io/beehive.framework/rendering/schema"
+            Class="Beehive.Framework.Demo.Rendering.Passes.GeometryPass"
+            Type="Graphics">
+    <RenderPass.Parameters>
+        <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
+    </RenderPass.Parameters>
+    
+    <RenderPass.Resources>
+        <Texture2D Id="Depth" Format="D32_Float"/>
+    </RenderPass.Resources>
+
+    <RenderPass.InputLayout Class="Beehive.Framework.Demo.Rendering.Inputs.Vertex"/>
+
+    <RenderPass.Shaders>
+        <VertexShader Source="Shaders/GeometryPass.hlsl" EntryPoint="VSMain">
+            <VertexShader.Bindings>
+                <ConstantBufferBinding Name="frameConstants" Resource="FrameConstants"/>
+            </VertexShader.Bindings>
+        </VertexShader>
+    </RenderPass.Shaders>
+    
+    <RenderPass.Targets>
+        <DepthStencilTarget Resource="Depth"/>
+    </RenderPass.Targets>
+    
+    <RenderPass.Outputs>
+        <Texture2D Name="Depth" Resource="Depth"/>
+    </RenderPass.Outputs>
+</RenderPass>

@@ -540,34 +540,43 @@ public sealed class RenderPassModel
 
 /// <summary>Input parameters of a render pass.</summary>
 /// <remarks>
-/// <c>BackBuffer</c> may appear at any position in the XSD choice. It is split into a
-/// dedicated property so serialization always writes it first.
+/// Parameters keep their document order, so the single <c>BackBuffer</c> may appear
+/// at any position in the XSD choice and is serialized where it was declared.
 /// </remarks>
 public sealed class RenderPassParametersModel
 {
-    /// <summary>The single back-buffer parameter.</summary>
-    [XmlElement("BackBuffer")]
-    public ParameterModel? BackBuffer { get; set; }
+    /// <summary>Parameters in document order.</summary>
+    [XmlElement("BackBuffer", typeof(BackBufferParameterModel))]
+    [XmlElement("Texture2D", typeof(Texture2DParameterModel))]
+    [XmlElement("Texture2DArray", typeof(Texture2DArrayParameterModel))]
+    [XmlElement("ConstantBuffer", typeof(ConstantBufferParameterModel))]
+    [XmlElement("StructuredBuffer", typeof(StructuredBufferParameterModel))]
+    [XmlElement("RWStructuredBuffer", typeof(RWStructuredBufferParameterModel))]
+    public List<ParameterModel> Items { get; set; } = [];
+
+    /// <summary>The single back-buffer parameter, if declared.</summary>
+    [XmlIgnore]
+    public BackBufferParameterModel? BackBuffer => Items.OfType<BackBufferParameterModel>().FirstOrDefault();
 
     /// <summary>Texture2D parameters.</summary>
-    [XmlElement("Texture2D")]
-    public List<ParameterModel> Textures { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<Texture2DParameterModel> Textures => Items.OfType<Texture2DParameterModel>();
 
     /// <summary>Texture2DArray parameters.</summary>
-    [XmlElement("Texture2DArray")]
-    public List<ParameterModel> TextureArrays { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<Texture2DArrayParameterModel> TextureArrays => Items.OfType<Texture2DArrayParameterModel>();
 
     /// <summary>Constant buffer parameters.</summary>
-    [XmlElement("ConstantBuffer")]
-    public List<ConstantBufferParameterModel> ConstantBuffers { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<ConstantBufferParameterModel> ConstantBuffers => Items.OfType<ConstantBufferParameterModel>();
 
     /// <summary>CPU-uploaded structured buffer parameters.</summary>
-    [XmlElement("StructuredBuffer")]
-    public List<StructuredBufferParameterModel> StructuredBuffers { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<StructuredBufferParameterModel> StructuredBuffers => Items.OfType<StructuredBufferParameterModel>();
 
     /// <summary>GPU-written structured buffer parameters.</summary>
-    [XmlElement("RWStructuredBuffer")]
-    public List<RWStructuredBufferParameterModel> RWStructuredBuffers { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<RWStructuredBufferParameterModel> RWStructuredBuffers => Items.OfType<RWStructuredBufferParameterModel>();
 }
 
 /// <summary>A generic named parameter.</summary>
@@ -577,6 +586,15 @@ public class ParameterModel
     [XmlAttribute("Name")]
     public string Name { get; set; }
 }
+
+/// <summary>The back-buffer parameter.</summary>
+public sealed class BackBufferParameterModel : ParameterModel;
+
+/// <summary>A Texture2D parameter.</summary>
+public sealed class Texture2DParameterModel : ParameterModel;
+
+/// <summary>A Texture2DArray parameter.</summary>
+public sealed class Texture2DArrayParameterModel : ParameterModel;
 
 /// <summary>A constant buffer parameter.</summary>
 public sealed class ConstantBufferParameterModel : ParameterModel
@@ -606,20 +624,28 @@ public sealed class RWStructuredBufferParameterModel : ParameterModel
 /// <remarks>
 /// BackBuffer and ConstantBuffer are excluded by the XSD. Static samplers are
 /// declared locally and referenced by <see cref="SamplerBindingModel"/>.
+/// Resources keep their document order, so sampler register indices follow the
+/// order of declaration among static samplers.
 /// </remarks>
 public sealed class RenderPassResourcesModel
 {
+    /// <summary>Resources in document order.</summary>
+    [XmlElement("Texture2D", typeof(Texture2DResourceModel))]
+    [XmlElement("Texture2DArray", typeof(Texture2DArrayResourceModel))]
+    [XmlElement("StaticSampler", typeof(StaticSamplerResourceModel))]
+    public List<RenderResourceModel> Items { get; set; } = [];
+
     /// <summary>Texture2D resources.</summary>
-    [XmlElement("Texture2D")]
-    public List<Texture2DResourceModel> Textures { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<Texture2DResourceModel> Textures => Items.OfType<Texture2DResourceModel>();
 
     /// <summary>Texture2DArray resources.</summary>
-    [XmlElement("Texture2DArray")]
-    public List<Texture2DArrayResourceModel> TextureArrays { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<Texture2DArrayResourceModel> TextureArrays => Items.OfType<Texture2DArrayResourceModel>();
 
     /// <summary>Static sampler resources.</summary>
-    [XmlElement("StaticSampler")]
-    public List<StaticSamplerResourceModel> StaticSamplers { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<StaticSamplerResourceModel> StaticSamplers => Items.OfType<StaticSamplerResourceModel>();
 }
 
 /// <summary>Vertex input layout descriptor.</summary>
@@ -803,8 +829,8 @@ public abstract class RenderTargetModel
 public sealed class RenderPassTargetsModel
 {
     /// <summary>Render targets in document order.</summary>
-    [XmlElement("DepthStencilTarget", typeof(DepthStencilTargetModel))]
     [XmlElement("ColorTarget", typeof(ColorTargetModel))]
+    [XmlElement("DepthStencilTarget", typeof(DepthStencilTargetModel))]
     public List<RenderTargetModel> Items { get; set; } = [];
 
     /// <summary>Color targets in document order.</summary>
@@ -818,6 +844,35 @@ public sealed class RenderPassTargetsModel
     /// <summary>Total number of render targets.</summary>
     [XmlIgnore]
     public int Count => Items.Count;
+}
+
+/// <summary>A color target.</summary>
+public sealed class ColorTargetModel : RenderTargetModel
+{
+    /// <summary>Optional clear color with exactly 4 components.</summary>
+    [XmlIgnore]
+    public float[]? ClearColor
+    {
+        get => field;
+        set => field = value is null or { Length: 4 }
+            ? value
+            : throw new ArgumentException("ClearColor must contain exactly 4 floats.", nameof(value));
+    }
+
+    [XmlAttribute("ClearColor")]
+    public string? ClearColorValue
+    {
+        get => ClearColor is null
+            ? null
+            : string.Join(" ", ClearColor.Select(item => item.ToString(CultureInfo.InvariantCulture)));
+        set => ClearColor = string.IsNullOrWhiteSpace(value)
+            ? null
+            :
+            [
+                .. value!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(item => float.Parse(item, CultureInfo.InvariantCulture))
+            ];
+    }
 }
 
 /// <summary>A depth-stencil target.</summary>
@@ -852,53 +907,33 @@ public sealed class DepthStencilTargetModel : RenderTargetModel
     }
 }
 
-/// <summary>A color target.</summary>
-public sealed class ColorTargetModel : RenderTargetModel
-{
-    /// <summary>Optional clear color with exactly 4 components.</summary>
-    [XmlIgnore]
-    public float[]? ClearColor
-    {
-        get => field;
-        set => field = value is null or { Length: 4 }
-            ? value
-            : throw new ArgumentException("ClearColor must contain exactly 4 floats.", nameof(value));
-    }
-
-    [XmlAttribute("ClearColor")]
-    public string? ClearColorValue
-    {
-        get => ClearColor is null
-            ? null
-            : string.Join(" ", ClearColor.Select(item => item.ToString(CultureInfo.InvariantCulture)));
-        set => ClearColor = string.IsNullOrWhiteSpace(value)
-            ? null
-            :
-            [
-                .. value!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(item => float.Parse(item, CultureInfo.InvariantCulture))
-            ];
-    }
-}
-
 /// <summary>Exported outputs of a render pass.</summary>
+/// <remarks>
+/// Outputs keep their document order.
+/// </remarks>
 public sealed class RenderPassOutputsModel
 {
+    /// <summary>Outputs in document order.</summary>
+    [XmlElement("Texture2D", typeof(Texture2DOutputModel))]
+    [XmlElement("BackBuffer", typeof(BackBufferOutputModel))]
+    [XmlElement("StructuredBuffer", typeof(StructuredBufferOutputModel))]
+    public List<OutputModel> Items { get; set; } = [];
+
     /// <summary>Texture2D outputs.</summary>
-    [XmlElement("Texture2D")]
-    public List<OutputModel> Textures { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<Texture2DOutputModel> Textures => Items.OfType<Texture2DOutputModel>();
 
     /// <summary>BackBuffer outputs.</summary>
-    [XmlElement("BackBuffer")]
-    public List<OutputModel> BackBuffers { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<BackBufferOutputModel> BackBuffers => Items.OfType<BackBufferOutputModel>();
 
     /// <summary>Structured buffer outputs.</summary>
-    [XmlElement("StructuredBuffer")]
-    public List<OutputModel> StructuredBuffers { get; set; } = [];
+    [XmlIgnore]
+    public IEnumerable<StructuredBufferOutputModel> StructuredBuffers => Items.OfType<StructuredBufferOutputModel>();
 }
 
 /// <summary>An exported output.</summary>
-public sealed class OutputModel
+public class OutputModel
 {
     /// <summary>Output name visible to downstream passes.</summary>
     [XmlAttribute("Name")]
@@ -907,6 +942,21 @@ public sealed class OutputModel
     /// <summary>Resource identifier.</summary>
     [XmlAttribute("Resource")]
     public string Resource { get; set; }
+}
+
+/// <summary>A Texture2D output.</summary>
+public sealed class Texture2DOutputModel : OutputModel
+{
+}
+
+/// <summary>A BackBuffer output.</summary>
+public sealed class BackBufferOutputModel : OutputModel
+{
+}
+
+/// <summary>A structured buffer output.</summary>
+public sealed class StructuredBufferOutputModel : OutputModel
+{
 }
 
 #endregion

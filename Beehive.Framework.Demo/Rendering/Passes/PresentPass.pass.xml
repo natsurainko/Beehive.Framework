@@ -5,7 +5,7 @@
     <RenderPass.Parameters>
         <BackBuffer Name="BackBuffer"/>
         <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
-        <StructuredBuffer Name="ObjectConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants"/>
+        <Texture2D Name="Depth"/>
     </RenderPass.Parameters>
     
     <RenderPass.InputLayout Class="Beehive.Framework.Demo.Rendering.Inputs.Vertex"/>
@@ -16,7 +16,11 @@
                 <ConstantBufferBinding Name="frameConstants" Resource="FrameConstants"/>
             </VertexShader.Bindings>
         </VertexShader>
-        <PixelShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="PSMain"/>
+        <PixelShader Source="Shaders/Simple3dShader.hlsl" EntryPoint="PSMain">
+            <PixelShader.Bindings>
+                <ShaderResourceBinding Name="gDepth" Resource="Depth"/>
+            </PixelShader.Bindings>
+        </PixelShader>
     </RenderPass.Shaders>
 
     <RenderPass.Targets>

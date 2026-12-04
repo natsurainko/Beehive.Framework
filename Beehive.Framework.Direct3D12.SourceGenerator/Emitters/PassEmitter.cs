@@ -15,6 +15,8 @@ public static class PassEmitter
         
         public INamedTypeSymbol Class { get; }
         
+        public bool CanCallExecuteDirectly { get; }
+        
         public ColorTargetModel? BackBufferTarget { get; }
         
         public DepthStencilTargetModel? DepthStencilTarget { get; }
@@ -22,36 +24,35 @@ public static class PassEmitter
         public InputLayoutModel? InputLayout { get; }
         
         public DescriptorLayout DescriptorLayout { get; }
-        
-        // Explicit interface implementations are not callable through the class,
-        // so those passes must go through the IRenderPass interface instead.
-        public bool CanCallExecuteDirectly { get; }
+
+        public IReadOnlyDictionary<string, ResourceReference> References { get; }
 
         public PassEmitterContext(RenderPassModel model, GeneratorRunningContext runningContext)
         {
             var renderPassInterface = runningContext.GetSymbol("Beehive.Framework.Rendering.IRenderPass");
             var executeMethod = renderPassInterface.GetMembers("Execute").OfType<IMethodSymbol>().FirstOrDefault();
-            
+
             Model = model;
             Class = runningContext.GetSymbol(model.Class);
             CanCallExecuteDirectly = Class.IsPublicImplicitImplementation(executeMethod);
             DepthStencilTarget = model.Targets.DepthStencilTarget;
-            
-            var backBufferName = model.Parameters.BackBuffer?.Name;
-            BackBufferTarget = backBufferName is null
-                ? null
-                : model.Targets.ColorTargets.FirstOrDefault(target => target.Resource == backBufferName);
+            References = ResourceReference.BuildLookup(model);
 
-            InputLayout = model.InputLayout != null && !string.IsNullOrEmpty(model.InputLayout.Class)
-                ? InputLayoutModel.Parse(
-                    runningContext.GetSymbol(model.InputLayout.Class), 
-                    runningContext.GetNumericsSymbols(), 
-                    runningContext.CancellationToken
-                )
+            var backBufferName = model.Parameters.BackBuffer?.Name;
+            BackBufferTarget = backBufferName is not null
+                ? model.Targets.ColorTargets.FirstOrDefault(target => target.Resource == backBufferName)
+                : null;
+
+            InputLayout = model.InputLayout is not null && !string.IsNullOrEmpty(model.InputLayout.Class)
+                ? InputLayoutModel.Parse(runningContext.GetSymbol(model.InputLayout.Class), runningContext.GetNumericsSymbols(), runningContext.CancellationToken)
                 : null;
 
             DescriptorLayout = DescriptorLayout.Build(model);
         }
+
+        public ResourceReference Resolve(string reference) => References.TryGetValue(reference, out ResourceReference? resourceReference)
+            ? resourceReference
+            : throw new InvalidOperationException($"Resource '{reference}' is not declared by the pass '{Model.Class}'.");
     }
     
     public static FileGenerationNode Emit(RenderPassModel model, GeneratorRunningContext runningContext)
@@ -81,6 +82,7 @@ public static class PassEmitter
                 "Beehive.Framework.Graphics",
                 "Beehive.Framework.Direct3D12.Graphics",
                 "Beehive.Framework.Direct3D12.Graphics.Command",
+                "Beehive.Framework.Direct3D12.Graphics.Descriptor",
                 "Beehive.Framework.Direct3D12.Helpers",
                 "Beehive.Framework.Direct3D12.Rendering",
                 "Beehive.Framework.Direct3D12.Rendering.Buffers",
@@ -92,24 +94,22 @@ public static class PassEmitter
 
     private static IEnumerable<IGenerationNode> Fields(PassEmitterContext context)
     {
-        var model = context.Model;
-
         // 1. Compiled Shader Resource Constant
-        foreach (var shaderModel in model.Shaders.Items)
+        foreach (var shaderModel in context.Model.Shaders.Items)
         {
             yield return FieldExpressionNode($"{shaderModel.Stage}ShaderResourceName", "string",
                 expression: $"\"{context.Class.ToDisplayString()}.{shaderModel.Stage}.dxil\"",
-                keywords: ["public", "constant"]);
-            yield return SpanLineNode();
+                keywords: ["public", "const"]);
         }
+        yield return SpanLineNode();
         
         // 2. CpuDescriptorHandle[] _targetHandles for RenderTargets
         //    GpuDescriptorHandle for DescriptorTable
         {
-            if (model.Targets.Count > 0)
+            if (context.Model.Targets.Count > 0)
             {
                 yield return FieldExpressionNode("_targetHandles", "CpuDescriptorHandle[]",
-                    expression: $"new CpuDescriptorHandle[{model.Targets.Count}]",
+                    expression: $"new CpuDescriptorHandle[{context.Model.Targets.Count}]",
                     keywords: ["private", "readonly"]);
             }
             if (context.DescriptorLayout.TableParameter.TableRange.Count > 0)
@@ -120,7 +120,7 @@ public static class PassEmitter
         }
         
         // 3. ID3D12PipelineState & ID3D12RootSignature for SetPipelineState()
-        if (model.Type != RenderPassKindModel.Common)
+        if (context.Model.Type != RenderPassKindModel.Common)
         {
             yield return FieldExpressionNode("_pipelineState", "ComPtr<ID3D12PipelineState>",
                 expression: "default", keywords: "private");
@@ -129,43 +129,57 @@ public static class PassEmitter
             yield return SpanLineNode();
         }
         
-        // 4. Semantic Name Native byte*[]
-        if (context.InputLayout != null)
+        // 4. Resources
+        foreach (var reference in context.References.Values)
         {
-            yield return FieldExpressionNode("_semanticNames", "byte*[]",
-                expression: $"new byte*[{context.InputLayout.Fields.Length}]", keywords: "private");
-            yield return SpanLineNode();
+            if (!reference.IsResource) continue;
+            if (reference.Kind is ResourceKind.Texture2D or ResourceKind.Texture2DArray)
+                yield return FieldNode(reference.GetIdentifier(), "D3D12GraphicsTexture2D", keywords: "private");
+        }
+        yield return SpanLineNode();
+        
+        // 5. Views Constant
+        {
+            
         }
     }
 
     private static IEnumerable<IGenerationNode> Properties(PassEmitterContext context)
     {
-        var parameters = context.Model.Parameters;
-
-        // BackBuffer is not exposed as a backend property.
-
-        // 1. Texture2D parameters
-        foreach (var parameterModel in parameters.Textures)
+        // 1. Parameters
+        foreach (var reference in context.References.Values)
         {
-            yield return PropertyWithAccessorsNode(parameterModel.Name, "object",
-                setter: "set;", keywords: "public");
+            if (!reference.IsParameter) continue;
+            if (reference.GetD3D12Type() is not { } type) continue;
+
+            string identifier = reference.GetIdentifier();
+
+            // ConstantBuffer and StructuredBuffer hide the properties generated by the common pass emitter.
+            bool hidesBaseProperty = reference.Kind is ResourceKind.ConstantBuffer or ResourceKind.StructuredBuffer;
+
+            yield return PropertyWithAccessorsNode(identifier, type,
+                setter: hidesBaseProperty
+                    ? $"set {{ field = value; base.{identifier} = value; }}"
+                    : "set;",
+                keywords: hidesBaseProperty ? ["public", "new"] : ["public"]);
         }
 
-        // 2. ConstantBuffer parameters
-        foreach (var parameterModel in parameters.ConstantBuffers)
+        // 2. Outputs
+        foreach (var outputModel in context.Model.Outputs.Items)
         {
-            yield return PropertyWithAccessorsNode(parameterModel.Name, "new " + GetConstantBufferType(parameterModel),
-                setter: $"set {{ field = value; base.{parameterModel.Name} = value; }}", keywords: "public");
-        }
+            ResourceReference reference = context.Resolve(outputModel.Resource);
 
-        // 3. StructuredBuffer parameters
-        foreach (var parameterModel in parameters.StructuredBuffers)
-        {
-            yield return PropertyWithAccessorsNode(parameterModel.Name, "new " + GetStructuredBufferType(parameterModel),
-                setter: $"set {{ field = value; base.{parameterModel.Name} = value; }}", keywords: "public");
-        }
+            if (reference.GetD3D12Type() is not { } type)
+                throw new InvalidOperationException($"Output '{outputModel.Name}' of pass '{context.Model.Class}' references '{outputModel.Resource}', which has no generated member.");
 
-        // Resources are intentionally not emitted here yet.
+            string identifier = reference.GetIdentifier();
+
+            // A parameter's output name may equal its generated property; it is already exposed.
+            if (reference.IsParameter && outputModel.Name == identifier)
+                continue;
+
+            yield return PropertyExpressionNode(outputModel.Name, type, identifier, keywords: "public");
+        }
     }
 
     private static IEnumerable<IGenerationNode> Methods(PassEmitterContext context)
@@ -173,7 +187,7 @@ public static class PassEmitter
         #region void InitializeRootSignatureStatements(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)
         if (context.Model.Type != RenderPassKindModel.Common)
         {
-            yield return MethodNode( "void InitializeRootSignature(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)", "public")
+            yield return MethodNode( "void InitializeRootSignature(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)", "private")
                 .AddNodes(InitializeRootSignatureStatements(context));
             yield return SpanLineNode();
         }
@@ -182,8 +196,88 @@ public static class PassEmitter
         #region void InitializePipelineState(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)
         if (context.Model.Type != RenderPassKindModel.Common)
         {
-            yield return MethodNode( "void InitializePipelineState(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)", "public")
+            yield return MethodNode( "void InitializePipelineState(ID3D12Device10* device, global::Silk.NET.Direct3D12.D3D12 api)", "private")
                 .AddNodes(InitializePipelineStateStatements(context));
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region void InitializeResources(ID3D12Device10* device)
+        {
+            
+        }
+        #endregion
+
+        #region void InitializeDescriptors(ID3D12Device10* device, D3D12DescriptorHeapSet descriptorHeapSet)
+        if (context.Model.Type != RenderPassKindModel.Common)
+        {
+            IEnumerable<IGenerationNode> Statements()
+            {
+                List<ColorTargetModel> colorTargets = [.. context.Model.Targets.ColorTargets];
+                bool hasRenderTargetViews = colorTargets.Any(target => context.Resolve(target.Resource).Kind != ResourceKind.BackBuffer);
+
+                if (hasRenderTargetViews)
+                {
+                    yield return LineNode("D3D12DescriptorHeap rtvHeap = descriptorHeapSet[DescriptorHeapType.Rtv];");
+
+                    for (int targetIndex = 0; targetIndex < colorTargets.Count; targetIndex++)
+                    {
+                        ResourceReference reference = context.Resolve(colorTargets[targetIndex].Resource);
+
+                        // The back-buffer RTV is created by the swap chain; its handle arrives in ExecutePass.
+                        if (reference.Kind == ResourceKind.BackBuffer)
+                            continue;
+
+                        List<string> lines = ["rtvHeap.Allocate(out var handle, out _);"];
+                        if (ResolveTargetFormat(reference) is { } format)
+                        {
+                            lines.Add("RenderTargetViewDesc rtvDesc = new();");
+                            lines.Add($"rtvDesc.Format = {format};");
+                            lines.Add($"rtvDesc.ViewDimension = {ResolveRtvDimension(reference)};");
+                            lines.AddRange(ResolveArraySliceLines(reference, "rtvDesc"));
+                            lines.Add($"device->CreateRenderTargetView({reference.GetIdentifier()}.GetResource(), ref rtvDesc, handle);");
+                        }
+                        else
+                        {
+                            // Texture parameters have no declared format; the view keeps the resource format.
+                            lines.Add($"device->CreateRenderTargetView({reference.GetIdentifier()}.GetResource(), null, handle);");
+                        }
+                        lines.Add($"_targetHandles[{targetIndex}] = handle;");
+
+                        yield return BlockNode(string.Empty).AddLines(lines);
+                    }
+
+                    yield return SpanLineNode();
+                }
+
+                if (context.DepthStencilTarget is { } depthStencilTarget)
+                {
+                    ResourceReference reference = context.Resolve(depthStencilTarget.Resource);
+
+                    yield return LineNode("D3D12DescriptorHeap dsvHeap = descriptorHeapSet[DescriptorHeapType.Dsv];");
+
+                    List<string> lines = ["dsvHeap.Allocate(out var handle, out _);"];
+                    if (ResolveTargetFormat(reference) is { } format)
+                    {
+                        lines.Add("DepthStencilViewDesc dsvDesc = new();");
+                        lines.Add($"dsvDesc.Format = {format};");
+                        lines.Add($"dsvDesc.ViewDimension = {ResolveDsvDimension(reference)};");
+                        lines.AddRange(ResolveArraySliceLines(reference, "dsvDesc"));
+                        lines.Add($"device->CreateDepthStencilView({reference.GetIdentifier()}.GetResource(), ref dsvDesc, handle);");
+                    }
+                    else
+                    {
+                        // Texture parameters have no declared format; the view keeps the resource format.
+                        lines.Add($"device->CreateDepthStencilView({reference.GetIdentifier()}.GetResource(), null, handle);");
+                    }
+                    lines.Add($"_targetHandles[{colorTargets.Count}] = handle;");
+
+                    yield return BlockNode(string.Empty).AddLines(lines);
+                }
+            }
+
+            yield return MethodNode("void InitializeDescriptors(ID3D12Device10* device, D3D12DescriptorHeapSet descriptorHeapSet)", "private")
+                .AddNodes(Statements());
             yield return SpanLineNode();
         }
         #endregion
@@ -196,16 +290,20 @@ public static class PassEmitter
                 yield return LineNode("Silk.NET.Direct3D12.D3D12 api = graphicsDevice.GetD3D12Api();");
                 yield return SpanLineNode();
                 
-                if (context.Model.Type != RenderPassKindModel.Common) {
+                // yield return LineNode("this.InitializeResources(device);");
+                
+                if (context.Model.Type != RenderPassKindModel.Common)
+                {
                     yield return LineNode("this.InitializeRootSignature(device, api);");
                     yield return LineNode("this.InitializePipelineState(device, api);");
+                    yield return LineNode("this.InitializeDescriptors(device, descriptorHeapSet);");
                     yield return SpanLineNode();
                 }
                 
                 yield return LineNode("((IRenderPass)this).OnInitialized(resourceFactory);");
             }
             
-            yield return MethodNode("void InitializePass(D3D12GraphicsDevice graphicsDevice, D3D12GraphicsResourceFactory resourceFactory)", "public")
+            yield return MethodNode("void InitializePass(D3D12GraphicsDevice graphicsDevice, D3D12DescriptorHeapSet descriptorHeapSet, D3D12GraphicsResourceFactory resourceFactory)", "public")
                 .AddNodes(Statements());
             yield return SpanLineNode();
         }
@@ -240,7 +338,7 @@ public static class PassEmitter
                     };
 
                     yield return FixedBlockNode("CpuDescriptorHandle* handles = _targetHandles")
-                        .AddLine($"cmd->OMSetRenderTargets({rtvHandleCount}, handles, false, {dsvHandlePtr});");
+                        .AddLine($"cmd->OMSetRenderTargets({rtvHandleCount}, {( rtvHandleCount == 0 ? "null" : "handles")}, false, {dsvHandlePtr});");
                     yield return SpanLineNode();
                 }
 
@@ -317,15 +415,6 @@ public static class PassEmitter
                     yield return LineNode("_rootSignature = default;");
                     yield return SpanLineNode();
                 }
-
-                if (context.InputLayout != null)
-                {
-                    yield return BlockNode("foreach (byte* semanticNamePtr in _semanticNames)")
-                        .AddLine("Marshal.FreeHGlobal((IntPtr)semanticNamePtr);");
-                    yield return LineNode("Array.Clear(_semanticNames);");
-                    yield return LineNode("_semanticNames = [];");
-                    yield return SpanLineNode();
-                }
                 
                 yield return LineNode("((IRenderPass)this).OnDisposed();");
             }
@@ -353,8 +442,8 @@ public static class PassEmitter
                 
                 yield return LineNode(
                     $"pParameters[{parameter.ParameterIndex}] = new(" +
-                    $"parameterType: {ResolveRootParameterType(rootDescriptor.BindingType)}, " +
-                    $"shaderVisibility: {ResolveShaderVisibility(parameter.ShaderStages)}, " +
+                    $"parameterType: RootParameterType.Type{ResolveRootParameterBindingType(rootDescriptor.BindingType)}, " +
+                    $"shaderVisibility: ShaderVisibility.{ResolveShaderVisibility(parameter.ShaderStages)}, " +
                     $"descriptor: new RootDescriptor(shaderRegister: {rootDescriptor.RootBaseRegister}, registerSpace: 0));");
             }
 
@@ -372,7 +461,7 @@ public static class PassEmitter
 
                     yield return LineNode(
                         $"pDescriptorRanges[{i}] = new(" +
-                        $"rangeType: {ResolveDescriptorRangeType(range.BindingType)}, " +
+                        $"rangeType: DescriptorRangeType.{ResolveRootParameterBindingType(range.BindingType)}, " +
                         $"numDescriptors: {range.Count}, " +
                         $"baseShaderRegister: {range.RangeBaseRegister}, " +
                         $"registerSpace: 0, " +
@@ -385,7 +474,7 @@ public static class PassEmitter
                 yield return LineNode(
                     $"pParameters[{tableParameter.ParameterIndex}] = new(" +
                     $"parameterType: RootParameterType.TypeDescriptorTable, " +
-                    $"shaderVisibility: {ResolveShaderVisibility(tableParameter.ShaderStages)}, " +
+                    $"shaderVisibility: ShaderVisibility.{ResolveShaderVisibility(tableParameter.ShaderStages)}, " +
                     $"descriptorTable: new RootDescriptorTable(" +
                     $"numDescriptorRanges: {descriptorRangeCount}, " +
                     $"pDescriptorRanges: pDescriptorRanges));");
@@ -405,11 +494,11 @@ public static class PassEmitter
         yield return LineNode("rootSignatureDesc.PStaticSamplers = null;"); // TODO: Support Static Samples
         yield return LineNode($"rootSignatureDesc.NumParameters = {numParameters};");
         yield return LineNode($"rootSignatureDesc.PParameters = {pParameters};");
+        yield return EmptyLineNode();
         
         // 3. Serialize and Compile Root Signature
         yield return LineNode("ComPtr<ID3D10Blob> signature = default;");
         yield return LineNode("ComPtr<ID3D10Blob> error = default;");
-        yield return EmptyLineNode();
         yield return LineNode("SilkMarshal.ThrowHResult(api.SerializeRootSignature(ref rootSignatureDesc, D3DRootSignatureVersion.Version1, ref signature, ref error));");
         yield return LineNode("SilkMarshal.ThrowHResult(device->CreateRootSignature(0, signature.GetBufferPointer(), signature.GetBufferSize(), out _rootSignature));");
     }
@@ -442,8 +531,10 @@ public static class PassEmitter
                 numElements = context.InputLayout.Fields.Length;
                 pInputElementDescs = "pInputElementDescs";
                 
+                yield return LineNode($"byte** semanticNames = stackalloc byte*[{context.InputLayout.Fields.Length}];");
                 for (var i = 0; i < context.InputLayout.Fields.Length; i++)
-                    yield return LineNode($"_semanticNames[{i}] = (byte*)Marshal.StringToHGlobalAnsi(\"{context.InputLayout.Fields[i].Semantic.ToUpperInvariant()}\");");
+                    yield return LineNode($"semanticNames[{i}] = (byte*)Marshal.StringToHGlobalAnsi(\"{context.InputLayout.Fields[i].Semantic.ToUpperInvariant()}\");");
+                
                 yield return SpanLineNode();
                 
                 yield return LineNode($"InputElementDesc* pInputElementDescs = stackalloc InputElementDesc[{numElements}];");
@@ -452,9 +543,9 @@ public static class PassEmitter
                     var fieldModel = context.InputLayout.Fields[i];
                     yield return LineNode(
                         $"pInputElementDescs[{i}] = new InputElementDesc(" +
-                        $"_semanticNames[{i}], " +
+                        $"semanticNames[{i}], " +
                         $"{fieldModel.SemanticIndex}, " +
-                        $"{ResolveInputElementFormat(fieldModel.Type)}, " +
+                        $"{GetD3D12InputElementFormat(fieldModel.Type)}, " +
                         $"0, " +
                         $"(uint)Marshal.OffsetOf<{context.Model.InputLayout!.Class}>(nameof({context.Model.InputLayout!.Class}.{fieldModel.Name})), " +
                         $"InputClassification.PerVertexData, " +
@@ -490,18 +581,11 @@ public static class PassEmitter
         #region 4. Set Targets Properties
         {
             int rtvIndex = 0;
+            
             foreach (var targetModel in context.Model.Targets.ColorTargets)
-            {
-                string? targetFormat = ResolveTargetFormat(context.Model, targetModel.Resource);
-                yield return LineNode($"pipelineStateDesc.RTVFormats[{rtvIndex++}] = {targetFormat};");
-            }
-
-            if (context.Model.Targets.DepthStencilTarget is { } depthStencilTarget)
-            {
-                string? targetFormat = ResolveTargetFormat(context.Model, depthStencilTarget.Resource);
-                yield return LineNode($"pipelineStateDesc.DSVFormat = {targetFormat};");
-            }
-
+                yield return LineNode($"pipelineStateDesc.RTVFormats[{rtvIndex++}] = {ResolveTargetFormat(context, targetModel.Resource)};");
+            if (context.DepthStencilTarget is not null)
+                yield return LineNode($"pipelineStateDesc.DSVFormat = {ResolveTargetFormat(context, context.DepthStencilTarget.Resource)};");
             yield return LineNode($"pipelineStateDesc.NumRenderTargets = {rtvIndex};");
 
             if (context.DepthStencilTarget is null)
@@ -524,7 +608,7 @@ public static class PassEmitter
                     ShaderStage.Vertex  => "VS",
                     ShaderStage.Pixel   => "PS",
                     ShaderStage.Compute => "CS",
-                    _ => throw new ArgumentOutOfRangeException() // Never Reach
+                    _ => throw new ArgumentOutOfRangeException()
                 };
 
                 string ptrVariableName = $"{prefix.ToLowerInvariant()}BytePtr";
@@ -540,46 +624,58 @@ public static class PassEmitter
             yield return BlockNode(string.Empty)
                 .AddNodes(setFieldStatements)
                 .AddLine("SilkMarshal.ThrowHResult(device->CreateGraphicsPipelineState(ref pipelineStateDesc, out _pipelineState));");
+            yield return SpanLineNode();
+        }
+        #endregion
+
+        #region 6. Clean
+        {
+            for (var i = 0; i < (context.InputLayout?.Fields.Length ?? 0); i++)
+                yield return LineNode($"Marshal.FreeHGlobal((IntPtr)semanticNames[{i}]);");
         }
         #endregion
     }
 
-    private static string? ResolveTargetFormat(RenderPassModel model, string resource)
+    private static string? ResolveTargetFormat(PassEmitterContext context, string resource) => ResolveTargetFormat(context.Resolve(resource));
+    
+    private static string? ResolveTargetFormat(ResourceReference reference)
     {
-        if (model.Parameters.BackBuffer is { } backBuffer && backBuffer.Name == resource)
+        if (reference.Kind == ResourceKind.BackBuffer)
             return "global::Silk.NET.DXGI.Format.FormatB8G8R8A8Unorm";
 
-        if (model.Parameters.Textures.Any(texture => texture.Name == resource))
+        if (reference is { IsParameter: true, Kind: ResourceKind.Texture2D or ResourceKind.Texture2DArray })
             return null; // TODO: Resolve texture format
 
-        if (model.Resources.Textures.Any(texture => texture.Id == resource))
-            return null; // TODO: Resolve texture format
+        if (reference.Resource is TextureResourceModel textureModel)
+            return GetD3D12TextureFormat(textureModel.Format);
 
-        throw new InvalidOperationException($"Resource '{resource}' is not declared by the pass.");
+        throw new ArgumentOutOfRangeException();
     }
 
-    private static string ResolveInputElementFormat(string type) => type switch
-    {
-        "float" => "global::Silk.NET.DXGI.Format.FormatR32Float",
-        "float2" => "global::Silk.NET.DXGI.Format.FormatR32G32Float",
-        "float3" => "global::Silk.NET.DXGI.Format.FormatR32G32B32Float",
-        "float4" => "global::Silk.NET.DXGI.Format.FormatR32G32B32A32Float",
-        _ => throw new InvalidOperationException()
-    };
+    private static string ResolveRtvDimension(ResourceReference reference) =>
+        reference.Kind == ResourceKind.Texture2DArray ? "RtvDimension.Texture2Darray" : "RtvDimension.Texture2D";
 
-    private static string ResolveRootParameterType(ShaderBindingType bindingType) => bindingType switch
-    {
-        ShaderBindingType.ConstantBuffer  => "RootParameterType.TypeCbv",
-        ShaderBindingType.ShaderResource  => "RootParameterType.TypeSrv",
-        ShaderBindingType.UnorderedAccess => "RootParameterType.TypeUav",
-        _ => throw new ArgumentOutOfRangeException()
-    };
+    private static string ResolveDsvDimension(ResourceReference reference) =>
+        reference.Kind == ResourceKind.Texture2DArray ? "DsvDimension.Texture2Darray" : "DsvDimension.Texture2D";
 
-    private static string ResolveDescriptorRangeType(ShaderBindingType bindingType) => bindingType switch
+    // The schema has no slice selector yet, so array targets expose the whole array as its first slice.
+    private static IEnumerable<string> ResolveArraySliceLines(ResourceReference reference, string descriptor)
     {
-        ShaderBindingType.ConstantBuffer  => "DescriptorRangeType.Cbv",
-        ShaderBindingType.ShaderResource  => "DescriptorRangeType.Srv",
-        ShaderBindingType.UnorderedAccess => "DescriptorRangeType.Uav",
+        if (reference.Kind != ResourceKind.Texture2DArray)
+            return [];
+
+        return
+        [
+            $"{descriptor}.Anonymous.Texture2DArray.FirstArraySlice = 0;",
+            $"{descriptor}.Anonymous.Texture2DArray.ArraySize = 1;"
+        ];
+    }
+
+    private static string ResolveRootParameterBindingType(ShaderBindingType bindingType) => bindingType switch
+    {
+        ShaderBindingType.ConstantBuffer  => "Cbv",
+        ShaderBindingType.ShaderResource  => "Srv",
+        ShaderBindingType.UnorderedAccess => "Uav",
         _ => throw new ArgumentOutOfRangeException()
     };
     
@@ -589,14 +685,13 @@ public static class PassEmitter
         {
             return shaderStages[0] switch
             {
-                ShaderStage.Vertex => "ShaderVisibility.Vertex",
-                ShaderStage.Pixel => "ShaderVisibility.Pixel",
-                ShaderStage.Compute => "ShaderVisibility.All", // D3D12_SHADER_VISIBILITY has no Compute value; compute pipelines always use All.
+                ShaderStage.Vertex => "Vertex",
+                ShaderStage.Pixel => "Pixel",
+                ShaderStage.Compute => "All", // D3D12_SHADER_VISIBILITY has no Compute value; compute pipelines always use All.
                 _ => throw new ArgumentOutOfRangeException() // Never Reach
             };
         }
         
-        return "ShaderVisibility.All";
+        return "All";
     }
-    
 }
