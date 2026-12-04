@@ -591,10 +591,38 @@ public class ParameterModel
 public sealed class BackBufferParameterModel : ParameterModel;
 
 /// <summary>A Texture2D parameter.</summary>
-public sealed class Texture2DParameterModel : ParameterModel;
+public sealed class Texture2DParameterModel : ParameterModel
+{
+    /// <summary>Declared texture format; resolves the HLSL shader resource element type.</summary>
+    [XmlIgnore]
+    public TextureFormatModel? Format { get; set; }
+
+    [XmlAttribute("Format")]
+    public string? FormatValue
+    {
+        get => Format?.ToString();
+        set => Format = string.IsNullOrWhiteSpace(value)
+            ? null
+            : (TextureFormatModel)Enum.Parse(typeof(TextureFormatModel), value!);
+    }
+}
 
 /// <summary>A Texture2DArray parameter.</summary>
-public sealed class Texture2DArrayParameterModel : ParameterModel;
+public sealed class Texture2DArrayParameterModel : ParameterModel
+{
+    /// <summary>Declared texture format; resolves the HLSL shader resource element type.</summary>
+    [XmlIgnore]
+    public TextureFormatModel? Format { get; set; }
+
+    [XmlAttribute("Format")]
+    public string? FormatValue
+    {
+        get => Format?.ToString();
+        set => Format = string.IsNullOrWhiteSpace(value)
+            ? null
+            : (TextureFormatModel)Enum.Parse(typeof(TextureFormatModel), value!);
+    }
+}
 
 /// <summary>A constant buffer parameter.</summary>
 public sealed class ConstantBufferParameterModel : ParameterModel

@@ -157,8 +157,8 @@
 
     <xs:group name="NonBackBufferParameterElements">
         <xs:choice>
-            <xs:element name="Texture2D" type="tns:ParameterType"/>
-            <xs:element name="Texture2DArray" type="tns:ParameterType"/>
+            <xs:element name="Texture2D" type="tns:TextureParameterType"/>
+            <xs:element name="Texture2DArray" type="tns:TextureParameterType"/>
             <xs:element name="ConstantBuffer" type="tns:ConstantBufferParameterType"/>
             <xs:element name="StructuredBuffer" type="tns:StructuredBufferParameterType"/>
             <xs:element name="RWStructuredBuffer" type="tns:RWStructuredBufferParameterType"/>
@@ -260,6 +260,15 @@
 
     <xs:complexType name="ParameterType">
         <xs:attribute name="Name" type="xs:NCName" use="required"/>
+    </xs:complexType>
+
+    <!-- Texture parameters may declare their format so shader element types can match it. -->
+    <xs:complexType name="TextureParameterType">
+        <xs:complexContent>
+            <xs:extension base="tns:ParameterType">
+                <xs:attribute name="Format" type="tns:TextureFormatType"/>
+            </xs:extension>
+        </xs:complexContent>
     </xs:complexType>
 
     <xs:complexType name="ConstantBufferParameterType">

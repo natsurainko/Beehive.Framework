@@ -102,23 +102,50 @@ public static class HlslShaderBindingEmitter
             $"which is not part of the descriptor layout of pass '{model.Class}'.");
     }
 
-    private static string ResolveHlslType(ResourceReference reference, ShaderBindingModel binding) => reference.Kind switch
+    private static string ResolveHlslType(ResourceReference reference, ShaderBindingModel binding)
     {
-        ResourceKind.BackBuffer or ResourceKind.Texture2D
-            => ResolveTextureType(binding, "Texture2D<float4>", "RWTexture2D<float4>"),
-        ResourceKind.Texture2DArray
-            => ResolveTextureType(binding, "Texture2DArray<float4>", "RWTexture2DArray<float4>"),
-        ResourceKind.ConstantBuffer when reference.As<ConstantBufferParameterModel>() is { } constantBuffer
-            => Require(binding, ShaderBindingType.ConstantBuffer, $"ConstantBuffer<{GetHlslTypeName(constantBuffer.Class)}>"),
-        ResourceKind.StructuredBuffer when reference.As<StructuredBufferParameterModel>() is { } structuredBuffer
-            => Require(binding, ShaderBindingType.ShaderResource, $"StructuredBuffer<{GetHlslTypeName(structuredBuffer.Class)}>"),
-        ResourceKind.RWStructuredBuffer when reference.As<RWStructuredBufferParameterModel>() is { } rwStructuredBuffer
-            => Require(binding, ShaderBindingType.UnorderedAccess, $"RWStructuredBuffer<{GetHlslTypeName(rwStructuredBuffer.Class)}>"),
-        ResourceKind.StaticSampler
-            => Require(binding, ShaderBindingType.Sampler, "SamplerState"),
-        _ => throw new InvalidOperationException(
-            $"Binding '{binding.Name}' references resource '{reference.Name}' which is not supported by pass shaders.")
-    };
+        string textureElementType = ResolveTextureElementType(reference);
+
+        return reference.Kind switch
+        {
+            ResourceKind.BackBuffer or ResourceKind.Texture2D
+                => ResolveTextureType(binding, $"Texture2D<{textureElementType}>", $"RWTexture2D<{textureElementType}>"),
+            ResourceKind.Texture2DArray
+                => ResolveTextureType(binding, $"Texture2DArray<{textureElementType}>", $"RWTexture2DArray<{textureElementType}>"),
+            ResourceKind.ConstantBuffer when reference.As<ConstantBufferParameterModel>() is { } constantBuffer
+                => Require(binding, ShaderBindingType.ConstantBuffer, $"ConstantBuffer<{GetHlslTypeName(constantBuffer.Class)}>"),
+            ResourceKind.StructuredBuffer when reference.As<StructuredBufferParameterModel>() is { } structuredBuffer
+                => Require(binding, ShaderBindingType.ShaderResource, $"StructuredBuffer<{GetHlslTypeName(structuredBuffer.Class)}>"),
+            ResourceKind.RWStructuredBuffer when reference.As<RWStructuredBufferParameterModel>() is { } rwStructuredBuffer
+                => Require(binding, ShaderBindingType.UnorderedAccess, $"RWStructuredBuffer<{GetHlslTypeName(rwStructuredBuffer.Class)}>"),
+            ResourceKind.StaticSampler
+                => Require(binding, ShaderBindingType.Sampler, "SamplerState"),
+            _ => throw new InvalidOperationException(
+                $"Binding '{binding.Name}' references resource '{reference.Name}' which is not supported by pass shaders.")
+        };
+    }
+
+    /// <summary>
+    /// Maps the declared texture format to the matching HLSL element type. The format is
+    /// taken from the pass resource or from the texture parameter; unknown formats use float4.
+    /// </summary>
+    private static string ResolveTextureElementType(ResourceReference reference)
+    {
+        TextureFormatModel? format =
+            reference.As<TextureResourceModel>()?.Format
+            ?? reference.As<Texture2DParameterModel>()?.Format
+            ?? reference.As<Texture2DArrayParameterModel>()?.Format;
+
+        return format switch
+        {
+            TextureFormatModel.R8_UNorm or
+            TextureFormatModel.R16_Float or
+            TextureFormatModel.R32_Float or
+            TextureFormatModel.D32_Float => "float",
+            TextureFormatModel.D24_UNorm_S8_UInt => "float2",
+            _ => "float4"
+        };
+    }
 
     private static string ResolveTextureType(ShaderBindingModel binding, string shaderResourceType, string unorderedAccessType)
     {

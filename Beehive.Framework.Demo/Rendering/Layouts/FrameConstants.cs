@@ -11,6 +11,8 @@ public abstract partial class FrameConstants
     public abstract Matrix4x4 ProjectionMatrix { get; set; }
     
     public abstract Matrix4x4 ViewProjectionMatrix { get; set; }
-    
+
+    public abstract Matrix4x4 InverseViewProjectionMatrix { get; set; }
+
     public abstract Vector3 CameraPosition { get; set; }
 }

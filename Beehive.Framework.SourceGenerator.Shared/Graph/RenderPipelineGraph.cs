@@ -11,6 +11,13 @@ public class RenderPipelineGraph
 
     public ImmutableArray<RenderPassEdge> Edges { get; set; } = ImmutableArray<RenderPassEdge>.Empty;
 
+    /// <summary>
+    /// Per pass instance: usage of the resources the pass creates itself, keyed by
+    /// the resource identifier declared in the pass definition.
+    /// </summary>
+    public ImmutableDictionary<string, ImmutableDictionary<string, ResourceUsageFlags>> PassResourceUsages { get; set; } =
+        ImmutableDictionary<string, ImmutableDictionary<string, ResourceUsageFlags>>.Empty;
+
     // Sorts every node currently in this graph without modifying the graph
     // and without reporting diagnostics. A cycle returns false and an empty result.
     public bool TryTopologicalSort(out ImmutableArray<RenderPassNode> result)
