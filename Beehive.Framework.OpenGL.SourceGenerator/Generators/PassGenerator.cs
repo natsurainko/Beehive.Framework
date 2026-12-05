@@ -20,7 +20,7 @@ public class PassGenerator : IIncrementalGenerator
         // design-time builds, in which case the emitter falls back to its defaults.
         var bindingMaps = context.AdditionalTextsProvider
             .Where(static file => file.EndsWithExtension(".glbindings"))
-            .Select(static (file, cancellationToken) => CombinedSamplerBindingMap.TryParse(file, cancellationToken))
+            .Select(static (file, cancellationToken) => GLBindingMap.TryParse(file, cancellationToken))
             .Where(static map => map is not null)
             .Collect();
 
@@ -35,7 +35,7 @@ public class PassGenerator : IIncrementalGenerator
                 if (!SchemaParser.TryParse(parseResult.XmlSourceText.Document, out RenderPassModel? passModel)) return;
 
                 string passClass = passModel!.Class.TrimGlobalPrefix();
-                CombinedSamplerBindingMap? bindingMap = null;
+                GLBindingMap? bindingMap = null;
 
                 foreach (var map in maps)
                 {

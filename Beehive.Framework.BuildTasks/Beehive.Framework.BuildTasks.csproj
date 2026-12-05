@@ -13,8 +13,8 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     </ItemGroup>
 
-    <Import Project="..\Beehive.Framework.SourceGenerator.Shared\Shared.props" />
-    <Import Project="..\Nrk.SourceGenerator.Common\SourceGeneration.props" />
+    <Import Project="../Beehive.Framework.SourceGenerator.Shared/Shared.props" />
+    <Import Project="../Nrk.SourceGenerator.Common/SourceGeneration.props" />
 
     <Target Name="CopyBuildTasksToTargets" AfterTargets="Build">
         <ItemGroup>
@@ -25,7 +25,7 @@
         </ItemGroup>
 
         <Copy SourceFiles="@(BuildTaskFiles)"
-              DestinationFolder="$(MSBuildProjectDirectory)\..\targets\BuildTasks"
+              DestinationFolder="$(MSBuildProjectDirectory)/../targets/BuildTasks"
               SkipUnchangedFiles="true" />
 
         <Message Text="Copied Beehive.Framework.BuildTasks to targets/BuildTasks/" Importance="high" />

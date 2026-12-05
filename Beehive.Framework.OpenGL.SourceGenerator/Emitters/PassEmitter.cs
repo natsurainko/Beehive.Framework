@@ -17,7 +17,7 @@ public static class PassEmitter
     public static FileGenerationNode Emit(
         RenderPassModel model,
         GeneratorRunningContext runningContext,
-        CombinedSamplerBindingMap? bindingMap = null)
+        GLBindingMap? bindingMap = null)
     {
         PassEmitterContext emitterContext = new(model, runningContext, bindingMap);
 
@@ -101,7 +101,7 @@ public static class PassEmitter
 
     private static IEnumerable<IGenerationNode> Fields(PassEmitterContext context)
     {
-        if (context.Model.Type == RenderPassKindModel.Graphics)
+        if (context.Model.Type is RenderPassKindModel.Graphics or RenderPassKindModel.Compute)
         {
             foreach (var shaderModel in context.Model.Shaders.Items)
             {
@@ -119,8 +119,8 @@ public static class PassEmitter
                 expression: "null!", keywords: "private");
         }
 
-        if (context.HasFramebuffer)
-            yield return FieldExpressionNode("_framebuffer", "GLFramebuffer", expression: "null!", keywords: "private");
+        if (context.UsesTextureFramebuffer)
+            yield return FieldExpressionNode("_framebuffer", "GLFramebuffer?", expression: "null", keywords: "private");
 
         for (var i = 0; i < context.StaticSamplers.Count; i++)
         {
@@ -128,9 +128,11 @@ public static class PassEmitter
                 expression: "null!", keywords: "private");
         }
 
+        if (context.Model.Type is RenderPassKindModel.Graphics or RenderPassKindModel.Compute)
+            yield return FieldExpressionNode("_program", "GLShaderProgram", expression: "null!", keywords: "private");
+
         if (context.Model.Type == RenderPassKindModel.Graphics)
         {
-            yield return FieldExpressionNode("_program", "GLShaderProgram", expression: "null!", keywords: "private");
             yield return FieldNode("_vao", "uint", keywords: "private");
 
             if (context.InputLayout is not null)
@@ -167,9 +169,13 @@ public static class PassEmitter
             "void InitializePass(GLGraphicsDevice graphicsDevice, GLGraphicsResourceFactory resourceFactory, Vector2D<uint> frameSize)",
             "public");
 
-        if (context.Model.Type == RenderPassKindModel.Compute)
+        // OpenGL cannot combine the default framebuffer with texture attachments.
+        // Direct3D12 permits it, so reject the schema combination explicitly instead
+        // of silently rendering to the wrong target.
+        if (context.MixesBackBufferAndTextureTargets)
         {
-            method.AddLine("throw new NotSupportedException(\"OpenGL compute pass generation is not implemented yet.\");");
+            method.AddLine(
+                $"throw new NotSupportedException(\"OpenGL pass '{context.Model.Class}' cannot combine the back buffer with texture render targets.\");");
             return method;
         }
 
@@ -180,21 +186,9 @@ public static class PassEmitter
             method.AddLine($"{textureModel.Id.ToFieldName()} = new GLTexture2D(_gl, " +
                            $"{ResolveTextureDimension(textureModel.Width, "frameSize.X")}, " +
                            $"{ResolveTextureDimension(textureModel.Height, "frameSize.Y")}, " +
-                           $"{ResolveTextureInternalFormat(textureModel.Format)});");
-        }
-
-        if (context.HasFramebuffer)
-        {
-            string colorAttachments = string.Join(", ",
-                context.ColorAttachments.Select(texture => texture.Id.ToFieldName()));
-            string depthAttachment = context.DepthAttachment is { } depthTexture
-                ? depthTexture.Id.ToFieldName()
-                : "null";
-            string depthStencil = context.DepthAttachment is { } depthTextureModel && IsDepthStencilFormat(depthTextureModel.Format)
-                ? "true"
-                : "false";
-
-            method.AddLine($"_framebuffer = new GLFramebuffer(_gl, [{colorAttachments}], {depthAttachment}, combineDepthStencil: {depthStencil});");
+                           $"{GLTextureHelper.ResolveInternalFormat(textureModel.Format)}, " +
+                           $"{GLTextureHelper.ResolveArraySize(textureModel)}, " +
+                           $"isArray: {GLTextureHelper.ResolveIsArray(textureModel)});");
         }
 
         for (var i = 0; i < context.StaticSamplers.Count; i++)
@@ -224,6 +218,21 @@ public static class PassEmitter
                 ? "_vao = graphicsDevice.EmptyVertexArray;"
                 : "_vao = _gl.CreateVertexArray();");
         }
+        else if (context.Model.Type == RenderPassKindModel.Compute)
+        {
+            ShaderStageModel? computeShader = context.Model.Shaders.Items
+                .FirstOrDefault(shader => shader.Stage == ShaderStage.Compute);
+
+            if (computeShader is null)
+            {
+                method.AddLine("throw new NotSupportedException(\"OpenGL compute passes require a compute shader.\");");
+                return method;
+            }
+
+            method.AddLine(
+                "_program = new GLShaderProgram(_gl, " +
+                "Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, ComputeShaderResourceName)));");
+        }
 
         method.AddLine("((IRenderPass)this).OnInitialized(resourceFactory);");
 
@@ -234,11 +243,7 @@ public static class PassEmitter
     {
         var method = MethodNode("void ExecutePass()", "public");
 
-        if (context.Model.Type == RenderPassKindModel.Compute)
-        {
-            method.AddLine("throw new NotSupportedException(\"OpenGL compute pass generation is not implemented yet.\");");
-            return method;
-        }
+        bool isCompute = context.Model.Type == RenderPassKindModel.Compute;
 
         if (context.Model.Type == RenderPassKindModel.Graphics)
         {
@@ -247,71 +252,33 @@ public static class PassEmitter
             method.AddLine("_gl.UseProgram(_program.Handle);");
             method.AddLine("_gl.BindVertexArray(_vao);");
 
-            if (context.HasFramebuffer)
+            if (context.HasBackBufferTarget)
+            {
+                // Bind the window-system framebuffer and restore the standard clip
+                // conventions for the back buffer.
+                method.AddLine("GLFramebuffer.Unbind(_gl);");
+            }
+            else if (context.UsesTextureFramebuffer)
+            {
+                // Texture targets can be pass-local resources, pipeline textures or
+                // outputs of earlier passes, so resolve the attachments every frame.
+                string colorAttachments = string.Join(", ",
+                    context.ColorTargetReferences.Select(reference => reference.GetIdentifier()));
+                string depthAttachment = context.DepthTargetReference is { } depthReference
+                    ? depthReference.GetIdentifier()
+                    : "null";
+
+                method.AddLine($"_framebuffer = GLFramebuffer.Ensure(_framebuffer, _gl, [{colorAttachments}], {depthAttachment});");
                 method.AddLine("_framebuffer.Bind();");
-
-            foreach (var parameter in context.DescriptorLayout.RootParameters)
-            {
-                if (parameter.RootDescriptor is not { BindingType: ShaderBindingType.ConstantBuffer } rootDescriptor)
-                    continue;
-
-                string identifier = context.Resolve(parameter.BaseResource!).GetIdentifier();
-                method.AddLine(
-                    $"_gl.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, " +
-                    $"{rootDescriptor.RootBaseRegister}, {identifier}.Handle);");
             }
-
-            if (context.BindingMap is { Bindings.Length: > 0 } bindingMap)
-            {
-                // The build task assigned one texture unit per texture/sampler pair and
-                // rewrote the GLSL bindings to match.
-                foreach (CombinedSamplerBinding binding in bindingMap.Bindings)
-                {
-                    ResourceReference reference = context.Resolve(binding.Texture);
-                    method.AddLine($"_gl.BindTextureUnit({binding.Unit}, {reference.GetIdentifier()}.Handle);");
-
-                    if (binding.Sampler.Length > 0)
-                    {
-                        int samplerIndex = context.GetStaticSamplerIndex(binding.Sampler);
-                        method.AddLine($"_gl.BindSampler({binding.Unit}, _sampler{samplerIndex}.Handle);");
-                    }
-                    else
-                    {
-                        // Texture used without sampling (for example texelFetch): drop any
-                        // sampler object left on this unit from a previous pass.
-                        method.AddLine($"_gl.BindSampler({binding.Unit}, 0);");
-                    }
-                }
-            }
-            else
-            {
-                // Design-time fallback when the shader binding map is not available.
-                List<int> textureUnits = [];
-                foreach (var range in context.DescriptorLayout.TableParameter.TableRange)
-                {
-                    if (range.BindingType != ShaderBindingType.ShaderResource) continue;
-
-                    for (var i = 0; i < range.Resources.Count; i++)
-                    {
-                        ResourceReference reference = context.Resolve(range.Resources[i]);
-                        if (reference.Kind is not (ResourceKind.Texture2D or ResourceKind.Texture2DArray)) continue;
-
-                        int unit = range.RangeBaseRegister + i;
-                        textureUnits.Add(unit);
-
-                        method.AddLine($"_gl.BindTextureUnit({unit}, {reference.GetIdentifier()}.Handle);");
-                    }
-                }
-
-                if (textureUnits.Count > 0 && context.StaticSamplers.Count > 0)
-                {
-                    foreach (int unit in textureUnits)
-                        method.AddLine($"_gl.BindSampler({unit}, _sampler0.Handle);");
-                }
-            }
-
-            method.AddNode(EmptyLineNode());
         }
+        else if (isCompute)
+        {
+            method.AddLine("_gl.UseProgram(_program.Handle);");
+        }
+
+        EmitResourceBindings(method, context);
+        method.AddNode(EmptyLineNode());
 
         string recorderArguments = context.Model.Type == RenderPassKindModel.Graphics
             ? context.InputLayout is not null ? "_gl, _vao, _vertexLayout" : "_gl, _vao"
@@ -319,84 +286,228 @@ public static class PassEmitter
 
         method.AddLine($"GLCommandRecorder commandRecorder = new({recorderArguments});");
 
-        bool hasClears = false;
-        foreach (var targetModel in context.Model.Targets.Items)
+        if (!isCompute)
         {
-            switch (targetModel)
+            bool hasClears = false;
+            foreach (var targetModel in context.Model.Targets.Items)
             {
-                case ColorTargetModel { ClearColor: { Length: 4 } clearColor }:
-                    method.AddLine(
-                        $"commandRecorder.ClearColorTarget(Targets.{targetModel.Resource}, " +
-                        $"new Vector4D<float>({string.Join(", ", clearColor.Select(FormatFloat))}));");
-                    hasClears = true;
-                    break;
-
-                case DepthStencilTargetModel depthStencilTarget:
+                switch (targetModel)
                 {
-                    string slot = $"Targets.{depthStencilTarget.Resource}";
+                    case ColorTargetModel { ClearColor: { Length: 4 } clearColor }:
+                        method.AddLine(
+                            $"commandRecorder.ClearColorTarget(Targets.{targetModel.Resource}, " +
+                            $"new Vector4D<float>({string.Join(", ", clearColor.Select(FormatFloat))}));");
+                        hasClears = true;
+                        break;
 
-                    if (depthStencilTarget is { ClearDepth: { } clearDepth, ClearStencil: { } clearStencil })
+                    case DepthStencilTargetModel depthStencilTarget:
                     {
-                        method.AddLine($"commandRecorder.ClearDepthStencilTarget({slot}, {FormatFloat(clearDepth)}, {clearStencil});");
-                        hasClears = true;
-                    }
-                    else if (depthStencilTarget.ClearDepth is { } depth)
-                    {
-                        method.AddLine($"commandRecorder.ClearDepthTarget({slot}, {FormatFloat(depth)});");
-                        hasClears = true;
-                    }
-                    else if (depthStencilTarget.ClearStencil is { } stencil)
-                    {
-                        method.AddLine($"commandRecorder.ClearStencilTarget({slot}, {stencil});");
-                        hasClears = true;
-                    }
+                        string slot = $"Targets.{depthStencilTarget.Resource}";
 
-                    break;
+                        if (depthStencilTarget is { ClearDepth: { } clearDepth, ClearStencil: { } clearStencil })
+                        {
+                            method.AddLine($"commandRecorder.ClearDepthStencilTarget({slot}, {FormatFloat(clearDepth)}, {clearStencil});");
+                            hasClears = true;
+                        }
+                        else if (depthStencilTarget.ClearDepth is { } depth)
+                        {
+                            method.AddLine($"commandRecorder.ClearDepthTarget({slot}, {FormatFloat(depth)});");
+                            hasClears = true;
+                        }
+                        else if (depthStencilTarget.ClearStencil is { } stencil)
+                        {
+                            method.AddLine($"commandRecorder.ClearStencilTarget({slot}, {stencil});");
+                            hasClears = true;
+                        }
+
+                        break;
+                    }
                 }
             }
-        }
 
-        if (hasClears)
-            method.AddNode(EmptyLineNode());
+            if (hasClears)
+                method.AddNode(EmptyLineNode());
+        }
 
         method.AddLine(context.CanCallExecuteDirectly
             ? "this.Execute<GLCommandRecorder>(commandRecorder);"
             : "((IRenderPass)this).Execute<GLCommandRecorder>(commandRecorder);");
 
-        if (context.HasFramebuffer)
+        // The OpenGL backend does not track resource states like Direct3D12, so a
+        // conservative barrier after a pass with UAVs makes writes visible to the next
+        // pass. Compute passes always use one because their SSBO/image writes are common.
+        if (isCompute || context.HasUavBindings)
+            method.AddLine("_gl.MemoryBarrier(Silk.NET.OpenGL.MemoryBarrierMask.AllBarrierBits);");
+
+        if (context.UsesTextureFramebuffer)
             method.AddLine("GLFramebuffer.Unbind(_gl);");
 
         return method;
+    }
+
+    private static void EmitResourceBindings(BlockGenerationNode method, PassEmitterContext context)
+    {
+        foreach (var parameter in context.DescriptorLayout.RootParameters)
+        {
+            if (parameter.RootDescriptor is not { BindingType: ShaderBindingType.ConstantBuffer } rootDescriptor)
+                continue;
+
+            string identifier = context.Resolve(parameter.BaseResource!).GetIdentifier();
+            method.AddLine(
+                $"_gl.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.UniformBuffer, " +
+                $"{rootDescriptor.RootBaseRegister}, {identifier}.Handle);");
+        }
+
+        if (context.BindingMap is { Samplers.Length: > 0 } bindingMap)
+        {
+            // The build task assigned one texture unit per texture/sampler pair and
+            // rewrote the GLSL bindings to match.
+            foreach (CombinedSamplerBinding binding in bindingMap.Samplers)
+            {
+                ResourceReference reference = context.Resolve(binding.Texture);
+                method.AddLine($"_gl.BindTextureUnit({binding.Unit}, {reference.GetIdentifier()}.Handle);");
+
+                if (binding.Sampler.Length > 0)
+                {
+                    int samplerIndex = context.GetStaticSamplerIndex(binding.Sampler);
+                    method.AddLine($"_gl.BindSampler({binding.Unit}, _sampler{samplerIndex}.Handle);");
+                }
+                else
+                {
+                    // Texture used without sampling (for example texelFetch): drop any
+                    // sampler object left on this unit from a previous pass.
+                    method.AddLine($"_gl.BindSampler({binding.Unit}, 0);");
+                }
+            }
+        }
+        else
+        {
+            // Design-time fallback when the shader binding map is not available.
+            List<int> textureUnits = [];
+            foreach (var range in context.DescriptorLayout.TableParameter.TableRange)
+            {
+                if (range.BindingType != ShaderBindingType.ShaderResource) continue;
+
+                for (var i = 0; i < range.Resources.Count; i++)
+                {
+                    ResourceReference reference = context.Resolve(range.Resources[i]);
+                    if (reference.Kind is not (ResourceKind.Texture2D or ResourceKind.Texture2DArray)) continue;
+
+                    int unit = range.RangeBaseRegister + i;
+                    textureUnits.Add(unit);
+
+                    method.AddLine($"_gl.BindTextureUnit({unit}, {reference.GetIdentifier()}.Handle);");
+                }
+            }
+
+            if (textureUnits.Count > 0 && context.StaticSamplers.Count > 0)
+            {
+                foreach (int unit in textureUnits)
+                    method.AddLine($"_gl.BindSampler({unit}, _sampler0.Handle);");
+            }
+        }
+
+        if (context.BindingMap is { Buffers.Length: > 0 } bufferBindingMap)
+        {
+            // The build task assigned every structured buffer its own binding point and
+            // rewrote the GLSL bindings to match.
+            foreach (StorageBufferBinding binding in bufferBindingMap.Buffers)
+            {
+                ResourceReference reference = context.Resolve(binding.Resource);
+                method.AddLine(
+                    $"_gl.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.ShaderStorageBuffer, " +
+                    $"{binding.Unit}, {reference.GetIdentifier()}.BufferHandle);");
+            }
+        }
+        else
+        {
+            foreach (var range in context.DescriptorLayout.TableParameter.TableRange)
+            {
+                if (range.BindingType is not (ShaderBindingType.ShaderResource or ShaderBindingType.UnorderedAccess))
+                    continue;
+
+                for (var i = 0; i < range.Resources.Count; i++)
+                {
+                    ResourceReference reference = context.Resolve(range.Resources[i]);
+                    if (reference.Kind is not (ResourceKind.StructuredBuffer or ResourceKind.RWStructuredBuffer))
+                        continue;
+
+                    int unit = range.RangeBaseRegister + i;
+                    method.AddLine(
+                        $"_gl.BindBufferBase(Silk.NET.OpenGL.BufferTargetARB.ShaderStorageBuffer, " +
+                        $"{unit}, {reference.GetIdentifier()}.BufferHandle);");
+                }
+            }
+        }
+
+        if (context.BindingMap is { Images.Length: > 0 } imageBindingMap)
+        {
+            // The build task assigned every unordered-access texture its own image unit
+            // and rewrote the GLSL image declarations to match.
+            foreach (ImageBinding binding in imageBindingMap.Images)
+                EmitImageBinding(method, context, binding.Unit, binding.Resource, binding.Access);
+        }
+        else
+        {
+            // Design-time fallback when the shader binding map is not available.
+            foreach (var range in context.DescriptorLayout.TableParameter.TableRange)
+            {
+                if (range.BindingType != ShaderBindingType.UnorderedAccess) continue;
+
+                for (var i = 0; i < range.Resources.Count; i++)
+                {
+                    ResourceReference reference = context.Resolve(range.Resources[i]);
+                    if (reference.Kind is not (ResourceKind.Texture2D or ResourceKind.Texture2DArray)) continue;
+
+                    EmitImageBinding(method, context, range.RangeBaseRegister + i,
+                        range.Resources[i], UavAccessModel.ReadWrite);
+                }
+            }
+        }
+    }
+
+    private static void EmitImageBinding(
+        BlockGenerationNode method,
+        PassEmitterContext context,
+        int unit,
+        string resource,
+        UavAccessModel access)
+    {
+        ResourceReference reference = context.Resolve(resource);
+        string identifier = reference.GetIdentifier();
+        string layered = reference.Kind == ResourceKind.Texture2DArray ? "true" : "false";
+        string accessMode = access switch
+        {
+            UavAccessModel.Read => "ReadOnly",
+            UavAccessModel.Write => "WriteOnly",
+            _ => "ReadWrite"
+        };
+
+        method.AddLine(
+            $"_gl.BindImageTexture({unit}, {identifier}.Handle, 0, {layered}, 0, " +
+            $"Silk.NET.OpenGL.BufferAccessARB.{accessMode}, {identifier}.InternalFormat);");
     }
 
     private static BlockGenerationNode ResizePassMethod(PassEmitterContext context)
     {
         var method = MethodNode("void ResizePass(uint width, uint height)", "public");
 
-        if (context.HasFramebuffer)
-            method.AddLine("_framebuffer.Dispose();");
+        if (context.UsesTextureFramebuffer)
+        {
+            // The framebuffer is recreated lazily from the current target properties.
+            method.AddLine("_framebuffer?.Dispose();");
+            method.AddLine("_framebuffer = null;");
+        }
 
-        foreach (var textureModel in context.Textures)
+        foreach (var textureModel in context.ResizableTextures)
         {
             method.AddLine($"{textureModel.Id.ToFieldName()}.Dispose();");
             method.AddLine($"{textureModel.Id.ToFieldName()} = new GLTexture2D(_gl, " +
                            $"{ResolveTextureDimension(textureModel.Width, "width")}, " +
                            $"{ResolveTextureDimension(textureModel.Height, "height")}, " +
-                           $"{ResolveTextureInternalFormat(textureModel.Format)});");
-        }
-
-        if (context.HasFramebuffer)
-        {
-            string colorAttachments = string.Join(", ",
-                context.ColorAttachments.Select(texture => texture.Id.ToFieldName()));
-            string depthAttachment = context.DepthAttachment is { } depthTexture
-                ? depthTexture.Id.ToFieldName()
-                : "null";
-            string depthStencil = context.DepthAttachment is { } depthTextureModel && IsDepthStencilFormat(depthTextureModel.Format)
-                ? "true"
-                : "false";
-
-            method.AddLine($"_framebuffer = new GLFramebuffer(_gl, [{colorAttachments}], {depthAttachment}, combineDepthStencil: {depthStencil});");
+                           $"{GLTextureHelper.ResolveInternalFormat(textureModel.Format)}, " +
+                           $"{GLTextureHelper.ResolveArraySize(textureModel)}, " +
+                           $"isArray: {GLTextureHelper.ResolveIsArray(textureModel)});");
         }
 
         method.AddLine("((IRenderPass)this).OnResized(width, height);");
@@ -408,19 +519,19 @@ public static class PassEmitter
     {
         var method = MethodNode("void DisposePass()", "public");
 
-        if (context.Model.Type == RenderPassKindModel.Graphics)
+        if (context.Model.Type is RenderPassKindModel.Graphics or RenderPassKindModel.Compute)
         {
             method.AddLine("_program.Dispose();");
 
-            if (context.Model.InputLayout is not null)
+            if (context.Model.Type == RenderPassKindModel.Graphics && context.Model.InputLayout is not null)
                 method.AddLine("_gl.DeleteVertexArray(_vao);");
         }
 
         for (var i = 0; i < context.StaticSamplers.Count; i++)
             method.AddLine($"_sampler{i}.Dispose();");
 
-        if (context.HasFramebuffer)
-            method.AddLine("_framebuffer.Dispose();");
+        if (context.UsesTextureFramebuffer)
+            method.AddLine("_framebuffer?.Dispose();");
 
         foreach (var textureModel in context.Textures)
             method.AddLine($"{textureModel.Id.ToFieldName()}.Dispose();");
@@ -431,22 +542,6 @@ public static class PassEmitter
 
     private static string ResolveTextureDimension(int? value, string frameSizeExpression) =>
         value?.ToString(CultureInfo.InvariantCulture) ?? frameSizeExpression;
-
-    private static string ResolveTextureInternalFormat(TextureFormatModel format) => format switch
-    {
-        TextureFormatModel.R8G8B8A8_UNorm => "Silk.NET.OpenGL.InternalFormat.Rgba8",
-        TextureFormatModel.R16G16B16A16_Float => "Silk.NET.OpenGL.InternalFormat.Rgba16f",
-        TextureFormatModel.R32G32B32A32_Float => "Silk.NET.OpenGL.InternalFormat.Rgba32f",
-        TextureFormatModel.R8_UNorm => "Silk.NET.OpenGL.InternalFormat.R8",
-        TextureFormatModel.R16_Float => "Silk.NET.OpenGL.InternalFormat.R16f",
-        TextureFormatModel.R32_Float => "Silk.NET.OpenGL.InternalFormat.R32f",
-        TextureFormatModel.D32_Float => "Silk.NET.OpenGL.InternalFormat.DepthComponent32f",
-        TextureFormatModel.D24_UNorm_S8_UInt => "Silk.NET.OpenGL.InternalFormat.Depth24Stencil8",
-        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null)
-    };
-
-    private static bool IsDepthStencilFormat(TextureFormatModel format) =>
-        format is TextureFormatModel.D24_UNorm_S8_UInt;
 
     private static string BuildSamplerCreation(string field, StaticSamplerResourceModel sampler)
     {
@@ -554,20 +649,32 @@ public static class PassEmitter
 
         public List<TextureResourceModel> Textures { get; }
 
+        public List<TextureResourceModel> ResizableTextures { get; }
+
         public List<StaticSamplerResourceModel> StaticSamplers { get; }
 
-        public List<TextureResourceModel> ColorAttachments { get; }
+        /// <summary>Color target references in target-handle order.</summary>
+        public List<ResourceReference> ColorTargetReferences { get; }
 
-        public TextureResourceModel? DepthAttachment { get; }
+        public ResourceReference? DepthTargetReference { get; }
 
-        public bool HasFramebuffer => ColorAttachments.Count > 0 || DepthAttachment is not null;
+        public bool UsesTextureFramebuffer =>
+            ColorTargetReferences.Count > 0 || DepthTargetReference is not null;
 
-        public CombinedSamplerBindingMap? BindingMap { get; }
+        public bool HasBackBufferTarget => BackBufferTarget is not null;
+
+        public bool MixesBackBufferAndTextureTargets =>
+            HasBackBufferTarget && UsesTextureFramebuffer;
+
+        /// <summary>Whether any shader stage binds an unordered-access resource.</summary>
+        public bool HasUavBindings { get; }
+
+        public GLBindingMap? BindingMap { get; }
 
         public PassEmitterContext(
             RenderPassModel model,
             GeneratorRunningContext runningContext,
-            CombinedSamplerBindingMap? bindingMap)
+            GLBindingMap? bindingMap)
         {
             BindingMap = bindingMap;
             var renderPassInterface = runningContext.GetSymbol("Beehive.Framework.Rendering.IRenderPass");
@@ -583,21 +690,40 @@ public static class PassEmitter
                 : null;
 
             Textures = [.. model.Resources.Items.OfType<TextureResourceModel>()];
+            ResizableTextures = [.. Textures.Where(GLTextureHelper.ShouldResize)];
             StaticSamplers = [.. model.Resources.Items.OfType<StaticSamplerResourceModel>()];
 
-            ColorAttachments = [];
+            // Covers both RW structured buffers and UAV textures. The access hint is
+            // ignored here: an unnecessary barrier is cheaper than a missing one.
+            HasUavBindings = model.Shaders.Items
+                .Where(stage => stage.Bindings is not null)
+                .SelectMany(stage => stage.Bindings!.Items)
+                .Any(binding => binding.BindingType == ShaderBindingType.UnorderedAccess);
+
+            ColorTargetReferences = [];
             foreach (var colorTarget in model.Targets.ColorTargets)
             {
                 ResourceReference reference = Resolve(colorTarget.Resource);
-                if (reference.IsResource && reference.Resource is TextureResourceModel textureModel)
-                    ColorAttachments.Add(textureModel);
+
+                // The back buffer is bound as the default framebuffer instead.
+                if (reference.Kind == ResourceKind.BackBuffer) continue;
+
+                if (reference.Kind is not (ResourceKind.Texture2D or ResourceKind.Texture2DArray))
+                    throw new InvalidOperationException(
+                        $"Color target '{colorTarget.Resource}' of pass '{model.Class}' is not a texture or the back buffer.");
+
+                ColorTargetReferences.Add(reference);
             }
 
             if (model.Targets.DepthStencilTarget is { } depthStencilTarget)
             {
                 ResourceReference reference = Resolve(depthStencilTarget.Resource);
-                if (reference.IsResource && reference.Resource is TextureResourceModel textureModel)
-                    DepthAttachment = textureModel;
+
+                if (reference.Kind is not (ResourceKind.Texture2D or ResourceKind.Texture2DArray))
+                    throw new InvalidOperationException(
+                        $"Depth-stencil target '{depthStencilTarget.Resource}' of pass '{model.Class}' is not a texture.");
+
+                DepthTargetReference = reference;
             }
 
             var backBufferName = model.Parameters.BackBuffer?.Name;

@@ -24,6 +24,20 @@ public sealed class CompileOpenGLPassShadersTask : Task
         CombinedSamplerPrefix + @"\w+)\s*;",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex StorageBufferRegex = new(
+        @"layout\s*\((?<layout>[^)]*)\)\s*(?<qualifier>readonly\s+)?buffer\s+\w+\s*\{[^}]*\}\s*(?<instance>\w+)\s*;",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+
+    private static readonly Regex ImageRegex = new(
+        @"layout\s*\((?<layout>[^)]*)\)\s*uniform\s+" +
+        @"(?<qualifiers>(?:(?:coherent|volatile|restrict|readonly|writeonly)\s+)*)" +
+        @"(?<type>image[A-Za-z0-9]*)\s+(?<name>\w+)\s*;",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ImageFormatRegex = new(
+        @"\b(?:rgba|rg|r)(?:8|16|32)(?:f|i|ui)\b",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     [Required]
     public ITaskItem[] Sources { get; set; } = Array.Empty<ITaskItem>();
 
@@ -100,14 +114,32 @@ public sealed class CompileOpenGLPassShadersTask : Task
                 var passClass = root.Attribute("Class")?.Value.Trim().TrimGlobalPrefix()
                     ?? throw new InvalidOperationException($"Missing RenderPass Class: {passPath}");
 
-                var textureResourceIds = ReadTextureResourceIds(document);
+                var textureFormats = ReadTextureFormats(document);
+                var textureResourceIds = new HashSet<string>(textureFormats.Keys, StringComparer.Ordinal);
+                var structuredBufferResourceIds = ReadResourceIds(document, "StructuredBuffer");
+                var rwStructuredBufferResourceIds = ReadResourceIds(document, "RWStructuredBuffer");
 
                 // spirv-cross combines each texture/sampler pair into one GLSL sampler
                 // uniform, so the build step is the only place that knows the pairings.
                 var combinedSamplerUnits = new Dictionary<(string Texture, string Sampler), int>();
                 var combinedSamplers = new SortedDictionary<int, (string Texture, string Sampler)>();
 
-                foreach (var shader in ReadShaders(document, textureResourceIds))
+                // Storage buffers at t# and u# registers can collide in OpenGL binding
+                // points; every buffer gets its own binding point instead.
+                var storageBufferUnits = new Dictionary<string, int>();
+                var storageBuffers = new SortedDictionary<int, string>();
+
+                // Image units are a separate namespace from texture and storage-buffer
+                // bindings, but different shader stages can declare different resources
+                // at the same u# register, so every image gets its own unit per pass.
+                var imageUnits = new Dictionary<(string Resource, string Access), int>();
+                var images = new SortedDictionary<int, (string Resource, string Access)>();
+
+                foreach (var shader in ReadShaders(
+                             document,
+                             textureResourceIds,
+                             structuredBufferResourceIds,
+                             rwStructuredBufferResourceIds))
                 {
                     // Shared naming convention for the build task and generated accessors:
                     // {XML Class}.{Stage}.glsl
@@ -146,6 +178,14 @@ public sealed class CompileOpenGLPassShadersTask : Task
                             glslPath, shader, combinedSamplerUnits, combinedSamplers))
                         return false;
 
+                    if (!RewriteStorageBuffers(
+                            glslPath, shader, storageBufferUnits, storageBuffers))
+                        return false;
+
+                    if (!RewriteImages(
+                            glslPath, shader, textureFormats, imageUnits, images))
+                        return false;
+
                     var item = new TaskItem(glslPath);
                     item.SetMetadata("LogicalName", name + ".glsl");
                     item.SetMetadata("WithCulture", "false");
@@ -164,6 +204,11 @@ public sealed class CompileOpenGLPassShadersTask : Task
                 bindingMap.Append("pass|").AppendLine(passClass);
                 foreach (var pair in combinedSamplers)
                     bindingMap.Append(pair.Key).Append('|').Append(pair.Value.Texture).Append('|').AppendLine(pair.Value.Sampler);
+                foreach (var pair in storageBuffers)
+                    bindingMap.Append("buffer|").Append(pair.Key).Append('|').AppendLine(pair.Value);
+                foreach (var pair in images)
+                    bindingMap.Append("image|").Append(pair.Key).Append('|')
+                        .Append(pair.Value.Resource).Append('|').AppendLine(pair.Value.Access);
                 File.WriteAllText(bindingMapPath, bindingMap.ToString());
 
                 compiledBindingMaps.Add(new TaskItem(bindingMapPath));
@@ -327,6 +372,221 @@ public sealed class CompileOpenGLPassShadersTask : Task
         return true;
     }
 
+    /// <summary>
+    /// Assigns every storage buffer its own OpenGL binding point. Structured buffers
+    /// read through t# registers and read-write buffers through u# registers can share
+    /// the same register number, which would alias the same binding point in OpenGL.
+    /// </summary>
+    private bool RewriteStorageBuffers(
+        string glslPath,
+        ShaderSource shader,
+        Dictionary<string, int> units,
+        SortedDictionary<int, string> storageBuffers)
+    {
+        string text = File.ReadAllText(glslPath);
+        var success = true;
+
+        string rewritten = StorageBufferRegex.Replace(text, match =>
+        {
+            string instance = match.Groups["instance"].Value;
+            string? resource = null;
+
+            foreach (var binding in shader.BufferBindings)
+            {
+                // spirv-cross prefixes GLSL reserved words with an underscore
+                // (for example 'output' becomes '_output').
+                if (string.Equals(binding.Name, instance, StringComparison.Ordinal) ||
+                    string.Equals("_" + binding.Name, instance, StringComparison.Ordinal) ||
+                    string.Equals(binding.Name, "_" + instance, StringComparison.Ordinal))
+                {
+                    resource = binding.Resource;
+                    break;
+                }
+            }
+
+            if (resource is null or { Length: 0 })
+            {
+                Log.LogError(
+                    "OpenGL shader '{0}': cannot resolve storage buffer '{1}'. " +
+                    "Ensure the buffer binding is declared by the pass shader.",
+                    shader.Source, instance);
+                success = false;
+                return match.Value;
+            }
+
+            if (!units.TryGetValue(resource, out int unit))
+            {
+                unit = storageBuffers.Count;
+                units.Add(resource, unit);
+                storageBuffers.Add(unit, resource);
+            }
+
+            string declaration = match.Value;
+            if (Regex.IsMatch(match.Groups["layout"].Value, @"binding\s*=\s*\d+"))
+            {
+                declaration = Regex.Replace(declaration, @"binding\s*=\s*\d+", $"binding = {unit}");
+            }
+            else
+            {
+                string layout = match.Groups["layout"].Value.Trim();
+                string newLayout = layout.Length == 0
+                    ? $"binding = {unit}"
+                    : $"binding = {unit}, {layout}";
+
+                declaration = declaration.Replace(match.Groups["layout"].Value, newLayout);
+            }
+
+            return declaration;
+        });
+
+        if (!success) return false;
+
+        File.WriteAllText(glslPath, rewritten);
+        return true;
+    }
+
+    /// <summary>
+    /// Assigns every unordered-access texture its own OpenGL image unit (image units
+    /// are shared by all stages of a pass) and rewrites the GLSL image declarations.
+    /// When the pass declares a texture format, the image format qualifier is aligned
+    /// with it so OpenGL can bind the resource's internal format.
+    /// </summary>
+    private bool RewriteImages(
+        string glslPath,
+        ShaderSource shader,
+        Dictionary<string, string?> textureFormats,
+        Dictionary<(string Resource, string Access), int> units,
+        SortedDictionary<int, (string Resource, string Access)> images)
+    {
+        string text = File.ReadAllText(glslPath);
+        var success = true;
+
+        string rewritten = ImageRegex.Replace(text, match =>
+        {
+            string type = match.Groups["type"].Value;
+            string name = match.Groups["name"].Value;
+
+            if (type is not ("image2D" or "image2DArray"))
+            {
+                Log.LogError(
+                    "OpenGL shader '{0}': image type '{1}' is not supported. Only 2D and 2D-array unordered-access textures can be used.",
+                    shader.Source, type);
+                success = false;
+                return match.Value;
+            }
+
+            if (!TryResolveImageBinding(name, shader, out ImageBindingSource binding, out string? error))
+            {
+                Log.LogError("OpenGL shader '{0}': {1}", shader.Source, error);
+                success = false;
+                return match.Value;
+            }
+
+            var key = (binding.Resource, binding.Access);
+            if (!units.TryGetValue(key, out int unit))
+            {
+                unit = images.Count; // image units are assigned sequentially
+                units.Add(key, unit);
+                images.Add(unit, key);
+            }
+
+            string? format = null;
+            if (textureFormats.TryGetValue(binding.Resource, out string? declaredFormat) &&
+                declaredFormat is { Length: > 0 })
+            {
+                format = GetGlslImageFormat(declaredFormat);
+                if (format is null)
+                {
+                    Log.LogError(
+                        "OpenGL shader '{0}': texture '{1}' with format '{2}' cannot be bound as an unordered-access image.",
+                        shader.Source, binding.Resource, declaredFormat);
+                    success = false;
+                    return match.Value;
+                }
+            }
+
+            string layout = match.Groups["layout"].Value;
+            string newLayout = RewriteImageLayout(layout, unit, format);
+
+            return match.Value.Replace(layout, newLayout);
+        });
+
+        if (!success) return false;
+
+        File.WriteAllText(glslPath, rewritten);
+        return true;
+    }
+
+    private static bool TryResolveImageBinding(
+        string variableName,
+        ShaderSource shader,
+        out ImageBindingSource binding,
+        out string? error)
+    {
+        binding = null!;
+        error = null;
+        var matches = new List<ImageBindingSource>();
+
+        foreach (ImageBindingSource candidate in shader.ImageBindings)
+        {
+            // spirv-cross prefixes GLSL reserved words with an underscore.
+            if (string.Equals(candidate.Name, variableName, StringComparison.Ordinal) ||
+                string.Equals("_" + candidate.Name, variableName, StringComparison.Ordinal) ||
+                string.Equals(candidate.Name, "_" + variableName, StringComparison.Ordinal))
+            {
+                matches.Add(candidate);
+            }
+        }
+
+        if (matches.Count == 0)
+        {
+            error = $"Cannot resolve unordered-access texture '{variableName}'. " +
+                    "Ensure the image binding is declared by the pass shader.";
+            return false;
+        }
+
+        if (matches.Count > 1)
+        {
+            error = $"Unordered-access texture '{variableName}' is ambiguous between multiple bindings. " +
+                    "Rename the HLSL variables so their names stay unique.";
+            return false;
+        }
+
+        binding = matches[0];
+        return true;
+    }
+
+    private static string RewriteImageLayout(string layout, int unit, string? format)
+    {
+        string result = Regex.IsMatch(layout, @"binding\s*=\s*\d+")
+            ? Regex.Replace(layout, @"binding\s*=\s*\d+", $"binding = {unit}")
+            : $"binding = {unit}, {layout}";
+
+        if (format is not null)
+        {
+            result = ImageFormatRegex.IsMatch(result)
+                ? ImageFormatRegex.Replace(result, format)
+                : $"{result}, {format}";
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Maps the schema texture format to the GLSL image format qualifier used by the
+    /// shader. Returns <see langword="null"/> for formats that cannot back an image.
+    /// </summary>
+    private static string? GetGlslImageFormat(string format) => format switch
+    {
+        "R8G8B8A8_UNorm" => "rgba8",
+        "R16G16B16A16_Float" => "rgba16f",
+        "R32G32B32A32_Float" => "rgba32f",
+        "R8_UNorm" => "r8",
+        "R16_Float" => "r16f",
+        "R32_Float" => "r32f",
+        _ => null
+    };
+
     private bool RunTool(string toolPath, string arguments, string toolName, string input)
     {
         using var process = new Process
@@ -387,9 +647,26 @@ public sealed class CompileOpenGLPassShadersTask : Task
         public List<(string Name, string Resource)> TextureBindings { get; } = [];
 
         public List<(string Name, string Resource)> SamplerBindings { get; } = [];
+
+        public List<(string Name, string Resource)> BufferBindings { get; } = [];
+
+        public List<ImageBindingSource> ImageBindings { get; } = [];
     }
 
-    private static IEnumerable<ShaderSource> ReadShaders(XDocument document, HashSet<string> textureResourceIds)
+    private sealed class ImageBindingSource
+    {
+        public string Name { get; set; } = "";
+
+        public string Resource { get; set; } = "";
+
+        public string Access { get; set; } = "ReadWrite";
+    }
+
+    private static IEnumerable<ShaderSource> ReadShaders(
+        XDocument document,
+        HashSet<string> textureResourceIds,
+        HashSet<string> structuredBufferResourceIds,
+        HashSet<string> rwStructuredBufferResourceIds)
     {
         var root = document.Root!;
         var ns = root.Name.Namespace;
@@ -436,6 +713,23 @@ public sealed class CompileOpenGLPassShadersTask : Task
                         case "ShaderResourceBinding" when textureResourceIds.Contains(resource):
                             shaderSource.TextureBindings.Add((name, resource));
                             break;
+
+                        case "ShaderResourceBinding" when structuredBufferResourceIds.Contains(resource):
+                            shaderSource.BufferBindings.Add((name, resource));
+                            break;
+
+                        case "UnorderedAccessBinding" when rwStructuredBufferResourceIds.Contains(resource):
+                            shaderSource.BufferBindings.Add((name, resource));
+                            break;
+
+                        case "UnorderedAccessBinding" when textureResourceIds.Contains(resource):
+                            shaderSource.ImageBindings.Add(new ImageBindingSource
+                            {
+                                Name = name,
+                                Resource = resource,
+                                Access = binding.Attribute("Access")?.Value.Trim() ?? "ReadWrite"
+                            });
+                            break;
                     }
                 }
             }
@@ -444,9 +738,14 @@ public sealed class CompileOpenGLPassShadersTask : Task
         }
     }
 
-    private static HashSet<string> ReadTextureResourceIds(XDocument document)
+    /// <summary>
+    /// Collects texture names and resource ids together with their declared format
+    /// (parameters may omit it). The format lets the image rewrite align the GLSL
+    /// image format qualifier with the texture's internal format.
+    /// </summary>
+    private static Dictionary<string, string?> ReadTextureFormats(XDocument document)
     {
-        var resourceIds = new HashSet<string>(StringComparer.Ordinal);
+        var textures = new Dictionary<string, string?>(StringComparer.Ordinal);
         var root = document.Root!;
         var ns = root.Name.Namespace;
 
@@ -457,7 +756,9 @@ public sealed class CompileOpenGLPassShadersTask : Task
                 if (element.Name.LocalName is not ("Texture2D" or "Texture2DArray")) continue;
 
                 string? name = element.Attribute("Name")?.Value.Trim();
-                if (name is { Length: > 0 }) resourceIds.Add(name);
+                if (name is null or { Length: 0 }) continue;
+
+                textures[name] = element.Attribute("Format")?.Value.Trim();
             }
         }
 
@@ -466,6 +767,39 @@ public sealed class CompileOpenGLPassShadersTask : Task
             foreach (var element in resources.Elements())
             {
                 if (element.Name.LocalName is not ("Texture2D" or "Texture2DArray")) continue;
+
+                string? id = element.Attribute("Id")?.Value.Trim();
+                if (id is null or { Length: 0 }) continue;
+
+                textures[id] = element.Attribute("Format")?.Value.Trim();
+            }
+        }
+
+        return textures;
+    }
+
+    private static HashSet<string> ReadResourceIds(XDocument document, params string[] elementNames)
+    {
+        var resourceIds = new HashSet<string>(StringComparer.Ordinal);
+        var root = document.Root!;
+        var ns = root.Name.Namespace;
+
+        if (root.Element(ns + "RenderPass.Parameters") is { } parameters)
+        {
+            foreach (var element in parameters.Elements())
+            {
+                if (!elementNames.Contains(element.Name.LocalName)) continue;
+
+                string? name = element.Attribute("Name")?.Value.Trim();
+                if (name is { Length: > 0 }) resourceIds.Add(name);
+            }
+        }
+
+        if (root.Element(ns + "RenderPass.Resources") is { } resources)
+        {
+            foreach (var element in resources.Elements())
+            {
+                if (!elementNames.Contains(element.Name.LocalName)) continue;
 
                 string? id = element.Attribute("Id")?.Value.Trim();
                 if (id is { Length: > 0 }) resourceIds.Add(id);

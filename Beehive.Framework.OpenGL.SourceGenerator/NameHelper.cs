@@ -12,10 +12,33 @@ public static class NameHelper
     public static string GetConstantBufferType(ConstantBufferResourceModel constantBufferModel)
         => GetConstantBufferType(constantBufferModel.Class);
 
+    public static string GetStructuredBufferType(StructuredBufferParameterModel structuredBufferModel)
+        => GetStructuredBufferType(structuredBufferModel.Class);
+
+    public static string GetStructuredBufferType(StructuredBufferResourceModel structuredBufferModel)
+        => GetStructuredBufferType(structuredBufferModel.Class);
+
+    public static string GetRWStructuredBufferType(RWStructuredBufferParameterModel rwStructuredBufferModel)
+        => GetRWStructuredBufferType(rwStructuredBufferModel.Class);
+
+    public static string GetRWStructuredBufferType(RWStructuredBufferResourceModel rwStructuredBufferModel)
+        => GetRWStructuredBufferType(rwStructuredBufferModel.Class);
+
     private static string GetConstantBufferType(string className)
     {
         string typeFullName = className.GetQualifiedTypeName();
         return $"GLConstantBuffer<{typeFullName}.GL.ConstantBufferWrapper, {typeFullName}.Layout>";
+    }
+
+    private static string GetStructuredBufferType(string className)
+    {
+        string typeFullName = className.GetQualifiedTypeName();
+        return $"GLStructuredBuffer<{typeFullName}.GL.StructuredBufferWrapper, {typeFullName}.Layout>";
+    }
+
+    private static string GetRWStructuredBufferType(string className)
+    {
+        return $"GLRWStructuredBuffer<{className.GetQualifiedTypeName()}.Layout>";
     }
 
     public static string GetIdentifier(this ResourceReference reference) =>
@@ -28,6 +51,14 @@ public static class NameHelper
             => GetConstantBufferType(parameter),
         ResourceKind.ConstantBuffer when reference.As<ConstantBufferResourceModel>() is { } resource
             => GetConstantBufferType(resource),
+        ResourceKind.StructuredBuffer when reference.As<StructuredBufferParameterModel>() is { } parameter
+            => GetStructuredBufferType(parameter),
+        ResourceKind.StructuredBuffer when reference.As<StructuredBufferResourceModel>() is { } resource
+            => GetStructuredBufferType(resource),
+        ResourceKind.RWStructuredBuffer when reference.As<RWStructuredBufferParameterModel>() is { } parameter
+            => GetRWStructuredBufferType(parameter),
+        ResourceKind.RWStructuredBuffer when reference.As<RWStructuredBufferResourceModel>() is { } resource
+            => GetRWStructuredBufferType(resource),
         _ => null
     };
 }

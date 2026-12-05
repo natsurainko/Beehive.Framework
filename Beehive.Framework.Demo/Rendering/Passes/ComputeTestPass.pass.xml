@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RenderPass xmlns="https://natsurainko.github.io/beehive.framework/rendering/schema"
+            Class="Beehive.Framework.Demo.Rendering.Passes.ComputeTestPass"
+            Type="Compute">
+    <RenderPass.Parameters>
+        <StructuredBuffer Name="Items" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants"/>
+        <RWStructuredBuffer Name="Output" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants"/>
+    </RenderPass.Parameters>
+
+    <RenderPass.Resources>
+        <Texture2D Id="OutputTexture" Format="R8G8B8A8_UNorm"/>
+        <Texture2DArray Id="OutputTextureArray" Format="R32G32B32A32_Float" ArraySize="4"/>
+    </RenderPass.Resources>
+
+    <RenderPass.Shaders>
+        <ComputeShader Source="Shaders/ComputeTestPass.hlsl" EntryPoint="CSMain">
+            <ComputeShader.Bindings>
+                <ShaderResourceBinding Name="items" Resource="Items"/>
+                <UnorderedAccessBinding Name="output" Resource="Output"/>
+                <UnorderedAccessBinding Name="outputTexture" Resource="OutputTexture" Access="Write"/>
+                <UnorderedAccessBinding Name="outputTextureArray" Resource="OutputTextureArray" Access="Write"/>
+            </ComputeShader.Bindings>
+        </ComputeShader>
+    </RenderPass.Shaders>
+</RenderPass>

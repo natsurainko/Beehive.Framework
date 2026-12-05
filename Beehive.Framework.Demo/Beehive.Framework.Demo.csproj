@@ -51,8 +51,8 @@
     </ItemGroup>
     
     <ItemGroup>
-        <AdditionalFiles Include="**\*.pipeline.xml"/>
-        <AdditionalFiles Include="**\*.pass.xml"/>
+        <AdditionalFiles Include="**/*.pipeline.xml"/>
+        <AdditionalFiles Include="**/*.pass.xml"/>
     </ItemGroup>
 
     <PropertyGroup>

@@ -222,7 +222,7 @@ public static partial class PassEmitter
     // 6.2 Clear Targets
     private static IEnumerable<IGenerationNode> ClearExecuteTargetsStatements(PassEmitterContext context)
     {
-        string targets = context.Model.Targets.Count > 0 ? "_targetHandles" : "null";
+        string targets = context.Model.Targets.Count > 0 ? "_targetHandles" : "[]";
         yield return LineNode($"D3D12CommandRecorder commandRecorder = new(cmd, {targets});");
 
         bool hasClears = false;

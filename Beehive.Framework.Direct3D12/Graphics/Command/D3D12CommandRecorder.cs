@@ -52,13 +52,10 @@ public readonly unsafe struct D3D12CommandRecorder(ID3D12GraphicsCommandList5* c
     public void DrawIndexedInstanced(uint indexCountPerInstance, uint instanceCount, uint startIndexLocation, int baseVertexLocation, uint startInstanceLocation)
         => cmd->DrawIndexedInstanced(indexCountPerInstance, instanceCount, startIndexLocation, baseVertexLocation, startInstanceLocation);
 
-    public void Dispatch()
-    {
-        throw new NotImplementedException();
-    }
+    public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ)
+        => cmd->Dispatch(groupCountX, groupCountY, groupCountZ);
 
-    public void DispatchIndirect()
-    {
-        throw new NotImplementedException();
-    }
+    public void DispatchIndirect(GraphicsBufferHandle argumentBuffer, uint offset = 0)
+        => throw new NotImplementedException("DispatchIndirect requires an indirect command signature.");
+
 }

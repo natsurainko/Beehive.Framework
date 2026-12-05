@@ -4,11 +4,12 @@
             Type="Graphics">
     <RenderPass.Parameters>
         <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
+        <!-- Bound to a pipeline-level texture so the G-buffer survives this pass. -->
+        <Texture2D Name="Normal" Format="R16G16B16A16_Float"/>
     </RenderPass.Parameters>
-    
+
     <RenderPass.Resources>
         <Texture2D Id="Depth" Format="D32_Float" OptimizeClearDepth="1.0"/>
-        <Texture2D Id="Normal" Format="R16G16B16A16_Float" OptimizeClearColor="0 0 0 1"/>
     </RenderPass.Resources>
 
     <RenderPass.InputLayout Class="Beehive.Framework.Demo.Rendering.Inputs.Vertex"/>

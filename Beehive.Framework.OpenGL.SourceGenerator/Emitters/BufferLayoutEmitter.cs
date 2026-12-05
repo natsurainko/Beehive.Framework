@@ -11,7 +11,11 @@ public static class BufferLayoutEmitter
     {
         return symbol.GenPartialClassFile(b => b
                 .AddNode(ClassNode("GL", "public", "sealed")
-                    .AddNodes(ConstantBufferWrapper(symbol, model))
+                    .AddNodes(
+                        ConstantBufferWrapper(symbol, model),
+                        EmptyLineNode(),
+                        StructuredBufferWrapper(symbol, model)
+                    )
                 )
             )
             .WithFileNamespace()
@@ -69,5 +73,32 @@ public static class BufferLayoutEmitter
             ))
             .AddEmptyLine()
             .AddNodes(WrapperProperties(model, "_storage", "_storage"));
+    }
+
+    private static BlockGenerationNode StructuredBufferWrapper(INamedTypeSymbol symbol, BufferLayoutModel model)
+    {
+        return ClassNode($"StructuredBufferWrapper : {symbol.Name}, IGLStructuredBufferData<Layout>", keywords: ["public", "sealed"])
+            .AddNodes(
+                FieldExpressionNode("_storage", "GLStructuredBufferStorage<Layout>",
+                    expression: "null!",
+                    keywords: "private"
+                ),
+                FieldNode("_index", "int", "private")
+            )
+            .AddEmptyLine()
+            .AddNodes(
+                PropertyExpressionNode("IGLStructuredBufferData<Layout>.Storage", "ref readonly GLStructuredBufferStorage<Layout>",
+                    expression: "ref _storage",
+                    keywords: ["ref", "readonly"]
+                ),
+                MethodExpressionNode("void IGLStructuredBufferData<Layout>.Initialize(uint count)",
+                    expression: "_storage = new GLStructuredBufferStorage<Layout>(checked((int)count))"
+                ),
+                MethodExpressionNode("void IGLStructuredBufferData<Layout>.SetIndex(uint index)",
+                    expression: "_index = (int)index"
+                )
+            )
+            .AddEmptyLine()
+            .AddNodes(WrapperProperties(model, "_storage.Read(_index)", "_storage.Write(_index)"));
     }
 }

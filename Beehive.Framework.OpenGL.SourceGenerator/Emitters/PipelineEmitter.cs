@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Beehive.Framework.SourceGenerator.Shared.Graph;
 using Beehive.Framework.SourceGenerator.Shared.Models;
 using Microsoft.CodeAnalysis;
@@ -9,8 +10,8 @@ using Nrk.SourceGenerator.Common.Node;
 namespace Beehive.Framework.OpenGL.SourceGenerator.Emitters;
 
 /// <summary>
-/// Emits the OpenGL partial of a render pipeline. Pipeline resources and pass bindings are
-/// intentionally left out of this first version; the clear-only demo only uses the back buffer.
+/// Emits the OpenGL partial of a render pipeline: pass instances, pipeline resources
+/// (textures, constant buffers and structured buffers) and the pass bindings.
 /// </summary>
 public static class PipelineEmitter
 {
@@ -70,11 +71,12 @@ public static class PipelineEmitter
             // The back buffer is owned by the swap chain.
             if (resourceModel is BackBufferResourceModel) continue;
 
-            // TODO: textures, structured buffers and read-write buffers. Unsupported
-            // resources are skipped so generated fields are never left unused.
             string? fieldType = resourceModel switch
             {
+                Texture2DResourceModel or Texture2DArrayResourceModel => "GLTexture2D",
                 ConstantBufferResourceModel constantBufferModel => GetConstantBufferType(constantBufferModel),
+                StructuredBufferResourceModel structuredBufferModel => GetStructuredBufferType(structuredBufferModel),
+                RWStructuredBufferResourceModel rwStructuredBufferModel => GetRWStructuredBufferType(rwStructuredBufferModel),
                 _ => null
             };
 
@@ -95,6 +97,13 @@ public static class PipelineEmitter
         yield return SpanLineNode();
         yield return UploadResourcesMethod(context);
         yield return SpanLineNode();
+
+        if (context.ResizableTextures.Length > 0)
+        {
+            yield return ResizeResourcesMethod(context);
+            yield return SpanLineNode();
+        }
+
         yield return DisposeResourcesMethod(context);
         yield return SpanLineNode();
         yield return InitializePassesMethod(context);
@@ -114,8 +123,47 @@ public static class PipelineEmitter
 
         foreach (var resourceModel in context.Model.Resources.Items)
         {
-            if (resourceModel is ConstantBufferResourceModel)
-                method.AddLine($"{resourceModel.Id.ToFieldName()} = new(_gl);");
+            switch (resourceModel)
+            {
+                case TextureResourceModel textureModel:
+                    method.AddLine($"{textureModel.Id.ToFieldName()} = new(_gl, " +
+                                   $"{ResolveTextureDimension(textureModel.Width, "_frameSize.X")}, " +
+                                   $"{ResolveTextureDimension(textureModel.Height, "_frameSize.Y")}, " +
+                                   $"{GLTextureHelper.ResolveInternalFormat(textureModel.Format)}, " +
+                                   $"{GLTextureHelper.ResolveArraySize(textureModel)}, " +
+                                   $"isArray: {GLTextureHelper.ResolveIsArray(textureModel)});");
+                    break;
+
+                case ConstantBufferResourceModel:
+                    method.AddLine($"{resourceModel.Id.ToFieldName()} = new(_gl);");
+                    break;
+
+                case StructuredBufferResourceModel structuredBufferModel:
+                    method.AddLine($"{resourceModel.Id.ToFieldName()} = new(_gl, {structuredBufferModel.Count});");
+                    break;
+
+                case RWStructuredBufferResourceModel rwStructuredBufferModel:
+                    method.AddLine($"{resourceModel.Id.ToFieldName()} = new(_gl, {rwStructuredBufferModel.Count});");
+                    break;
+            }
+        }
+
+        return method;
+    }
+
+    private static BlockGenerationNode ResizeResourcesMethod(PipelineEmitterContext context)
+    {
+        var method = MethodNode("void ResizeResources(uint width, uint height)", "protected", "override");
+
+        foreach (var textureModel in context.ResizableTextures)
+        {
+            method.AddLine($"{textureModel.Id.ToFieldName()}.Dispose();");
+            method.AddLine($"{textureModel.Id.ToFieldName()} = new(_gl, " +
+                           $"{ResolveTextureDimension(textureModel.Width, "width")}, " +
+                           $"{ResolveTextureDimension(textureModel.Height, "height")}, " +
+                           $"{GLTextureHelper.ResolveInternalFormat(textureModel.Format)}, " +
+                           $"{GLTextureHelper.ResolveArraySize(textureModel)}, " +
+                           $"isArray: {GLTextureHelper.ResolveIsArray(textureModel)});");
         }
 
         return method;
@@ -127,8 +175,13 @@ public static class PipelineEmitter
 
         foreach (var resourceModel in context.Model.Resources.Items)
         {
-            if (resourceModel is ConstantBufferResourceModel)
-                method.AddLine($"{resourceModel.Id.ToFieldName()}.Upload();");
+            switch (resourceModel)
+            {
+                case ConstantBufferResourceModel:
+                case StructuredBufferResourceModel:
+                    method.AddLine($"{resourceModel.Id.ToFieldName()}.Upload();");
+                    break;
+            }
         }
 
         return method;
@@ -140,8 +193,15 @@ public static class PipelineEmitter
 
         foreach (var resourceModel in context.Model.Resources.Items)
         {
-            if (resourceModel is ConstantBufferResourceModel)
-                method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+            switch (resourceModel)
+            {
+                case TextureResourceModel:
+                case ConstantBufferResourceModel:
+                case StructuredBufferResourceModel:
+                case RWStructuredBufferResourceModel:
+                    method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+                    break;
+            }
         }
 
         return method;
@@ -349,6 +409,9 @@ public static class PipelineEmitter
         }
     }
 
+    private static string ResolveTextureDimension(int? value, string frameSizeExpression) =>
+        value?.ToString(CultureInfo.InvariantCulture) ?? frameSizeExpression;
+
     private static BlockGenerationNode ProviderClass(RenderPipelineModel model)
     {
         return ClassNode("GLProvider(IServiceProvider serviceProvider) : IRenderPipelineProvider", keywords: ["public", "sealed"])
@@ -395,6 +458,8 @@ public static class PipelineEmitter
 
         public ImmutableDictionary<string, RenderResourceModel> ResourcesById { get; }
 
+        public ImmutableArray<TextureResourceModel> ResizableTextures { get; }
+
         public bool CanCallUpdateDirectly(string passId) => _directUpdatePasses.Contains(passId);
 
         public PipelineEmitterContext(
@@ -407,6 +472,12 @@ public static class PipelineEmitter
             Definitions = definitions;
             ResourcesById = model.Resources.Items
                 .ToImmutableDictionary(resource => resource.Id, resource => resource, StringComparer.Ordinal);
+            ResizableTextures =
+            [
+                .. model.Resources.Items
+                    .OfType<TextureResourceModel>()
+                    .Where(GLTextureHelper.ShouldResize)
+            ];
 
             var graph = RenderPipelineGraphBuilder.Build(model, definitions);
             if (!graph.TryTopologicalSort(out var topologicalSort) || topologicalSort.IsEmpty) return;

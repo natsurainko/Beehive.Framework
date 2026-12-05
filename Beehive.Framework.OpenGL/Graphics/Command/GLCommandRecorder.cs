@@ -120,9 +120,12 @@ public unsafe struct GLCommandRecorder(
             instanceCount,
             baseVertexLocation);
 
-    public void Dispatch()
-        => throw new NotSupportedException("Compute dispatch is not implemented by the initial OpenGL command recorder.");
+    public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ)
+        => gl.DispatchCompute(groupCountX, groupCountY, groupCountZ);
 
-    public void DispatchIndirect()
-        => throw new NotSupportedException("Compute dispatch is not implemented by the initial OpenGL command recorder.");
+    public void DispatchIndirect(GraphicsBufferHandle argumentBuffer, uint offset = 0)
+    {
+        gl.BindBuffer(BufferTargetARB.DispatchIndirectBuffer, (uint)argumentBuffer.Handle);
+        gl.DispatchComputeIndirect((nint)offset);
+    }
 }
