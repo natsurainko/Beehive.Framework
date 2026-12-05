@@ -21,6 +21,9 @@ public class OpenGLBackendProvider(IServiceProvider serviceProvider) : IGraphics
     public WindowGraphicsRequirements GetWindowRequirements() => new()
     {
         WindowContextAPI = DefaultGLGraphicsAPI,
+        // The swap-chain back buffer has no depth/stencil attachment; passes own their targets.
+        PreferredDepthBufferBits = 0,
+        PreferredStencilBufferBits = 0,
     };
     
     public IRenderer CreateRenderer() => ActivatorUtilities.CreateInstance<GLRenderer>(serviceProvider);

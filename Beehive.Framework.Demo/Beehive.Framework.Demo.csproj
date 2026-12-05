@@ -6,6 +6,24 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+        <!-- Selects the backend the demo sources are compiled against: Direct3D12 or OpenGL. -->
+        <DemoBackend Condition="'$(DemoBackend)' == ''">Direct3D12</DemoBackend>
+
+        <!-- Keep both backend builds side by side: ...Demo.Direct3D12.exe / ...Demo.OpenGL.exe. -->
+        <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>
+
+        <!-- Native AOT publish. Native dependencies such as SDL2 are copied next
+             to the executable and must stay alongside it. -->
+        <PublishAot>true</PublishAot>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(DemoBackend)' == 'OpenGL'">
+        <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_OPENGL</DefineConstants>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(DemoBackend)' != 'OpenGL'">
+        <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_DIRECT3D12</DefineConstants>
     </PropertyGroup>
 
     <ItemGroup>
@@ -13,11 +31,18 @@
         <ProjectReference Include="..\Beehive.Framework.Generating\Beehive.Framework.Generating.csproj" />
         <ProjectReference Include="..\Beehive.Framework.Common.SourceGenerator\Beehive.Framework.Common.SourceGenerator.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-        
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(DemoBackend)' == 'OpenGL'">
+        <ProjectReference Include="..\Beehive.Framework.OpenGL\Beehive.Framework.OpenGL.csproj" />
+        <ProjectReference Include="..\Beehive.Framework.OpenGL.SourceGenerator\Beehive.Framework.OpenGL.SourceGenerator.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(DemoBackend)' != 'OpenGL'">
         <ProjectReference Include="..\Beehive.Framework.Direct3D12\Beehive.Framework.Direct3D12.csproj" />
         <ProjectReference Include="..\Beehive.Framework.Direct3D12.SourceGenerator\Beehive.Framework.Direct3D12.SourceGenerator.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-      
     </ItemGroup>
 
     <ItemGroup>
@@ -35,5 +60,6 @@
     </PropertyGroup>
 
     <Import Project="..\targets\GenerateHlslLayoutsTask.target" />
-    <Import Project="..\targets\CompilePassShadersTask.target" />
+    <Import Project="..\targets\CompilePassShadersTask.target" Condition="'$(DemoBackend)' != 'OpenGL'" />
+    <Import Project="..\targets\CompileOpenGLPassShadersTask.target" Condition="'$(DemoBackend)' == 'OpenGL'" />
 </Project>

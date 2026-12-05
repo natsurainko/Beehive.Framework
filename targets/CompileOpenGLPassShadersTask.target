@@ -1,0 +1,80 @@
+﻿<Project>
+    <PropertyGroup>
+        <PassShadersEnable Condition="'$(PassShadersEnable)' == ''">true</PassShadersEnable>
+        <PassShadersIsWindows>$([MSBuild]::IsOSPlatform('Windows'))</PassShadersIsWindows>
+        <PassShadersExecutableExtension Condition="'$(PassShadersIsWindows)' == 'true'">.exe</PassShadersExecutableExtension>
+        <PassShadersBinDirectory Condition="'$(PassShadersBinDirectory)' == '' and '$(VULKAN_SDK)' != '' and '$(PassShadersIsWindows)' == 'true'">$(VULKAN_SDK)/Bin</PassShadersBinDirectory>
+        <PassShadersBinDirectory Condition="'$(PassShadersBinDirectory)' == '' and '$(VULKAN_SDK)' != '' and '$(PassShadersIsWindows)' != 'true'">$(VULKAN_SDK)/bin</PassShadersBinDirectory>
+        <PassShadersTaskAssembly Condition="'$(PassShadersTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks/Beehive.Framework.BuildTasks.dll</PassShadersTaskAssembly>
+        <PassShadersDxcPath Condition="'$(PassShadersDxcPath)' == '' and '$(PassShadersBinDirectory)' != ''">$(PassShadersBinDirectory)/dxc$(PassShadersExecutableExtension)</PassShadersDxcPath>
+        <PassShadersDxcPath Condition="'$(PassShadersDxcPath)' == ''">dxc$(PassShadersExecutableExtension)</PassShadersDxcPath>
+        <PassShadersSpirvValPath Condition="'$(PassShadersSpirvValPath)' == '' and '$(PassShadersBinDirectory)' != ''">$(PassShadersBinDirectory)/spirv-val$(PassShadersExecutableExtension)</PassShadersSpirvValPath>
+        <PassShadersSpirvValPath Condition="'$(PassShadersSpirvValPath)' == ''">spirv-val$(PassShadersExecutableExtension)</PassShadersSpirvValPath>
+        <PassShadersSpirvCrossPath Condition="'$(PassShadersSpirvCrossPath)' == '' and '$(PassShadersBinDirectory)' != ''">$(PassShadersBinDirectory)/spirv-cross$(PassShadersExecutableExtension)</PassShadersSpirvCrossPath>
+        <PassShadersSpirvCrossPath Condition="'$(PassShadersSpirvCrossPath)' == ''">spirv-cross$(PassShadersExecutableExtension)</PassShadersSpirvCrossPath>
+        <PassShadersShaderModel Condition="'$(PassShadersShaderModel)' == ''">6_0</PassShadersShaderModel>
+        <PassShadersGlslVersion Condition="'$(PassShadersGlslVersion)' == ''">460</PassShadersGlslVersion>
+        <!-- DXC already emits Vulkan-style clip space; flipping again would invert the image. -->
+        <PassShadersFlipVertY Condition="'$(PassShadersFlipVertY)' == ''">false</PassShadersFlipVertY>
+        <!-- Set to GenerateHlslLayoutsTaskTarget when shaders use generated layouts. -->
+        <PassShadersDependsOn Condition="'$(PassShadersDependsOn)' == ''"></PassShadersDependsOn>
+    </PropertyGroup>
+
+    <UsingTask
+        TaskName="Beehive.Framework.BuildTasks.Tasks.CompileOpenGLPassShadersTask"
+        AssemblyFile="$(PassShadersTaskAssembly)" />
+
+    <Target Name="CompileOpenGLPassShadersTaskTarget"
+        BeforeTargets="AssignTargetPaths"
+        DependsOnTargets="$(PassShadersDependsOn)"
+        Condition="'$(PassShadersEnable)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+
+        <!-- Evaluate here, after the SDK has finalized IntermediateOutputPath. -->
+        <PropertyGroup>
+            <PassShadersOutputDirectory Condition="'$(PassShadersOutputDirectory)' == ''">$(IntermediateOutputPath)Shaders/OpenGL</PassShadersOutputDirectory>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <PassShaderSource Include="**/*.pass.xml"
+                Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);@(PassShaderSource)" />
+            <_OpenGLPassShaderCompiled Remove="@(_OpenGLPassShaderCompiled)" />
+        </ItemGroup>
+
+        <CompileOpenGLPassShadersTask
+            Condition="'@(PassShaderSource)' != ''"
+            Sources="@(PassShaderSource)"
+            ProjectDirectory="$(MSBuildProjectDirectory)"
+            DxcPath="$(PassShadersDxcPath)"
+            SpirvValPath="$(PassShadersSpirvValPath)"
+            SpirvCrossPath="$(PassShadersSpirvCrossPath)"
+            IncludeDirectories="@(PassShaderIncludeDirectory)"
+            OutputDirectory="$(PassShadersOutputDirectory)"
+            ShaderModel="$(PassShadersShaderModel)"
+            GlslVersion="$(PassShadersGlslVersion)"
+            FlipVertY="$(PassShadersFlipVertY)">
+            <Output TaskParameter="CompiledShaders" ItemName="_OpenGLPassShaderCompiled" />
+            <Output TaskParameter="CompiledBindingMaps" ItemName="_OpenGLPassShaderBindingMap" />
+        </CompileOpenGLPassShadersTask>
+
+        <ItemGroup>
+            <EmbeddedResource Include="@(_OpenGLPassShaderCompiled)" />
+            <AdditionalFiles Include="@(_OpenGLPassShaderBindingMap)" />
+            <FileWrites Include="@(_OpenGLPassShaderCompiled)" />
+            <FileWrites Include="@(_OpenGLPassShaderBindingMap)" />
+            <FileWrites Include="$(PassShadersOutputDirectory)/*.spv" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="CleanOpenGLPassShaders" AfterTargets="CoreClean"
+        Condition="'$(IsCrossTargetingBuild)' != 'true'">
+        <PropertyGroup>
+            <PassShadersOutputDirectory Condition="'$(PassShadersOutputDirectory)' == ''">$(IntermediateOutputPath)Shaders/OpenGL</PassShadersOutputDirectory>
+        </PropertyGroup>
+        <ItemGroup>
+            <_OpenGLPassShaderClean Include="$(PassShadersOutputDirectory)/*.glsl" />
+            <_OpenGLPassShaderClean Include="$(PassShadersOutputDirectory)/*.spv" />
+            <_OpenGLPassShaderClean Include="$(PassShadersOutputDirectory)/*.glbindings" />
+        </ItemGroup>
+        <Delete Files="@(_OpenGLPassShaderClean)" />
+    </Target>
+</Project>
