@@ -55,7 +55,6 @@ public static class D3D12DepthStencilDesc1
     }
 }
 
-
 public static class D3D12DepthStencilDesc2
 {
     public static DepthStencilDesc2 Default()

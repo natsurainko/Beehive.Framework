@@ -122,7 +122,7 @@ public partial class RenderPassXmlAnalyzer : DiagnosticAnalyzer
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
 
-                    if (element.Name.LocalName is not ("ConstantBuffer" or "StructuredBuffer")) continue;
+                    if (element.Name.LocalName is not ("ConstantBuffer" or "StructuredBuffer" or "RWStructuredBuffer")) continue;
 
                     var classAttr = element.Attribute("Class");
                     if (classAttr is null) continue;
@@ -145,16 +145,53 @@ public partial class RenderPassXmlAnalyzer : DiagnosticAnalyzer
         }
         #endregion
 
+        #region 5.1 Check BackBuffer Shader Bindings
+        {
+            var root = sourceText.Document.Root!;
+            var parameters = root.GetChild("RenderPass.Parameters");
+            var shaders = root.GetChild("RenderPass.Shaders");
+
+            if (parameters is not null && shaders is not null)
+            {
+                HashSet<string> backBuffers = new(
+                    parameters.GetChildren("BackBuffer")
+                        .Select(element => element.Attribute("Name")?.Value)
+                        .OfType<string>(),
+                    StringComparer.Ordinal);
+
+                if (backBuffers.Count > 0)
+                {
+                    foreach (var binding in shaders.Descendants().Where(element =>
+                                 element.Name.LocalName is "ShaderResourceBinding" or "UnorderedAccessBinding"))
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+
+                        var resourceAttr = binding.Attribute("Resource");
+                        if (resourceAttr is null || !backBuffers.Contains(resourceAttr.Value)) continue;
+
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            DiagnosticsById[BackBufferShaderBindingNotSupported],
+                            LocationExtensions.CreateLocation(sourceText, resourceAttr),
+                            binding.Attribute("Name")?.Value ?? "<unknown>",
+                            resourceAttr.Value
+                        ));
+                    }
+                }
+            }
+        }
+        #endregion
+
         #region 6. Check RenderPass.Resources
         {
             var root = sourceText.Document.Root!;
             var resources = root.GetChild("RenderPass.Resources");
             if (resources is not null)
             {
-                foreach (var texture in resources.GetChildren("Texture2D"))
+                foreach (var texture in resources.Elements().Where(element =>
+                             element.Name.LocalName is "Texture2D" or "Texture2DArray"))
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
-                    CheckTexture2DResource(context, sourceText, texture);
+                    CheckTextureResource(context, sourceText, texture);
                 }
             }
         }
@@ -225,18 +262,32 @@ public partial class RenderPassXmlAnalyzer : DiagnosticAnalyzer
             var targets = root.GetChild("RenderPass.Targets");
             if (targets is not null)
             {
-                // Gather formats declared by local resources. External parameters
-                // have no format info and are skipped by this check.
+                // Gather formats declared by local resources and texture parameters.
                 var resourceFormats = new Dictionary<string, string>(StringComparer.Ordinal);
+
                 var resources = root.GetChild("RenderPass.Resources");
                 if (resources is not null)
                 {
-                    foreach (var texture in resources.GetChildren("Texture2D"))
+                    foreach (var texture in resources.Elements().Where(element =>
+                                 element.Name.LocalName is "Texture2D" or "Texture2DArray"))
                     {
                         var id = texture.Attribute("Id")?.Value;
                         var format = texture.Attribute("Format")?.Value;
                         if (id is not null && format is not null)
                             resourceFormats[id] = format;
+                    }
+                }
+
+                var parameters = root.GetChild("RenderPass.Parameters");
+                if (parameters is not null)
+                {
+                    foreach (var texture in parameters.Elements().Where(element =>
+                                 element.Name.LocalName is "Texture2D" or "Texture2DArray"))
+                    {
+                        var name = texture.Attribute("Name")?.Value;
+                        var format = texture.Attribute("Format")?.Value;
+                        if (name is not null && format is not null)
+                            resourceFormats[name] = format;
                     }
                 }
 
@@ -304,6 +355,7 @@ public partial class RenderPassXmlAnalyzer
     private const string UnsupportedTargetFormat     = "BFG0015";
     private const string InputLayoutClassNotStruct   = "BFG0016";
     private const string MissingInputLayoutAttribute = "BFG0017";
+    private const string BackBufferShaderBindingNotSupported = "BFG0018";
 
     private static readonly ImmutableDictionary<string, DiagnosticDescriptor> DiagnosticsById = new DiagnosticDescriptor[]
     {
@@ -377,7 +429,7 @@ public partial class RenderPassXmlAnalyzer
             category: "BFG",
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "ConstantBuffer and StructuredBuffer parameter classes must be abstract."
+            description: "Buffer parameter classes (ConstantBuffer, StructuredBuffer, RWStructuredBuffer) must be abstract."
         ),
         new(
             id: MissingBufferLayoutAttribute,
@@ -386,7 +438,7 @@ public partial class RenderPassXmlAnalyzer
             category: "BFG",
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "The ConstantBuffer and StructuredBuffer parameter classes must be annotated with BufferLayoutAttribute."
+            description: "Buffer parameter classes (ConstantBuffer, StructuredBuffer, RWStructuredBuffer) must be annotated with BufferLayoutAttribute."
         ),
         new(
             id: ResizeModeWithExplicitSize,
@@ -459,6 +511,15 @@ public partial class RenderPassXmlAnalyzer
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
             description: "The struct referenced by RenderPass.InputLayout must be annotated with InputLayoutAttribute."
+        ),
+        new(
+            id: BackBufferShaderBindingNotSupported,
+            title: "Back buffer cannot be used as a shader resource",
+            messageFormat: "Binding '{0}' uses back buffer parameter '{1}' as a shader resource or unordered access resource, which is not supported",
+            category: "BFG",
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "The back buffer is only available as a render target handle; it cannot be bound as a shader resource or unordered access resource."
         ),
     }.ToImmutableDictionary(d => d.Id, StringComparer.Ordinal);
 
@@ -580,7 +641,7 @@ public partial class RenderPassXmlAnalyzer
         }
     }
 
-    private static void CheckTexture2DResource(
+    private static void CheckTextureResource(
         AdditionalFileAnalysisContext context,
         XmlSourceText sourceText,
         XElement texture)

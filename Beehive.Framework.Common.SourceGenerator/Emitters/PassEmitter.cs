@@ -27,7 +27,8 @@ public static class PassEmitter
         // 1. Generate IConstantBuffer public members
         foreach (var constantBufferModel in parameters.ConstantBuffers)
         {
-            yield return PropertyWithAccessorsNode(constantBufferModel.Name, GetConstantBufferType(constantBufferModel),
+            yield return PropertyWithAccessorsExpressionNode(constantBufferModel.Name, GetConstantBufferType(constantBufferModel),
+                expression: "null!",
                 setter: "protected set;",
                 keywords: "public");
         }
@@ -35,7 +36,8 @@ public static class PassEmitter
         // 2. Generate IStructuredBuffer public members
         foreach (var structuredBufferModel in parameters.StructuredBuffers)
         {
-            yield return PropertyWithAccessorsNode(structuredBufferModel.Name, GetStructuredBufferType(structuredBufferModel),
+            yield return PropertyWithAccessorsExpressionNode(structuredBufferModel.Name, GetStructuredBufferType(structuredBufferModel),
+                expression: "null!",
                 setter: "protected set;",
                 keywords: "public");
         }

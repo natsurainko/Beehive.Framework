@@ -1,8 +1,10 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Beehive.Framework.Direct3D12.Graphics;
+using Beehive.Framework.Direct3D12.Graphics.Descriptor;
 using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.Direct3D12;
+using Silk.NET.DXGI;
 
 namespace Beehive.Framework.Direct3D12.Rendering.Buffers;
 
@@ -92,8 +94,23 @@ public unsafe class D3D12StructuredBuffer<TWrapper, TData> : IStructuredBuffer<T
     }
     
     public D3D12GraphicsBuffer GetRenderBuffer() => _buffer;
-    
-    public ulong GetGpuVirtualAddress() => _buffer.GetGpuVirtualAddress(); 
+
+    public ulong GetGpuVirtualAddress() => _buffer.GetGpuVirtualAddress();
+
+    public unsafe void CreateShaderResourceView(ID3D12Device* device, CpuDescriptorHandle handle)
+    {
+        ShaderResourceViewDesc desc = new()
+        {
+            Format = Format.FormatUnknown,
+            ViewDimension = SrvDimension.Buffer,
+            Shader4ComponentMapping = D3D12DescriptorHeap.DefaultShader4ComponentMapping
+        };
+        desc.Anonymous.Buffer.FirstElement = 0;
+        desc.Anonymous.Buffer.NumElements = Count;
+        desc.Anonymous.Buffer.StructureByteStride = (uint)sizeof(TData);
+
+        device->CreateShaderResourceView(_buffer.GetResource(), ref desc, handle);
+    }
     
     public void Upload(ID3D12GraphicsCommandList5* commandList, D3D12StagingBufferPool stagingBufferPool)
     {

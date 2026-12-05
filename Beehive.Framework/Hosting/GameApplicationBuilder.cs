@@ -1,4 +1,5 @@
-﻿using Beehive.Framework.Graphics;
+﻿using System.Diagnostics.CodeAnalysis;
+using Beehive.Framework.Graphics;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
@@ -37,7 +38,8 @@ public class GameApplicationBuilder : IHostApplicationBuilder
     public void ConfigureContainer<TContainerBuilder>(IServiceProviderFactory<TContainerBuilder> factory, Action<TContainerBuilder>? configure = null)
         where TContainerBuilder : notnull => _builder.ConfigureContainer(factory, configure);
 
-    public GameApplicationBuilder ConfigureWindow<TWindow>(WindowOptions windowOptions) where TWindow : GameWindow
+    public GameApplicationBuilder ConfigureWindow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWindow>(
+        WindowOptions windowOptions) where TWindow : GameWindow
     {
         if (Services.Any(descriptor => descriptor.ServiceType == typeof(GameWindow)))
             throw new InvalidOperationException( "The primary game window has already been configured.");

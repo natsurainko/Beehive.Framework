@@ -10,7 +10,13 @@ public static partial class CoreWindowFactory
     {
         var requirements = backendProvider.GetWindowRequirements();
         windowOptions.API = requirements.WindowContextAPI;
-        
+
+        if (requirements.PreferredDepthBufferBits is { } depthBufferBits)
+            windowOptions.PreferredDepthBufferBits = depthBufferBits;
+
+        if (requirements.PreferredStencilBufferBits is { } stencilBufferBits)
+            windowOptions.PreferredStencilBufferBits = stencilBufferBits;
+
         var coreWindow = Window.Create(windowOptions);
         logger?.LogCoreWindowCreated(backendProvider.Backend);
         return coreWindow;

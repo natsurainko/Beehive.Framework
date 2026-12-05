@@ -13,11 +13,12 @@
                 <ResourceBinding Name="FrameConstants" Resource="FrameConstants"/>
             </RenderPass.Bindings>
         </RenderPass>
-        <RenderPass Id="Present" Definition="Passes/PresentPass.pass.xml">
+        <RenderPass Id="Light" Definition="Passes/LightPass.pass.xml">
             <RenderPass.Bindings>
                 <ResourceBinding Name="BackBuffer" Resource="BackBuffer"/>
                 <ResourceBinding Name="FrameConstants" Resource="FrameConstants"/>
                 <ResourceBinding Name="Depth" SourcePass="Geometry" Output="Depth"/>
+                <ResourceBinding Name="Normal" SourcePass="Geometry" Output="Normal"/>
             </RenderPass.Bindings>
         </RenderPass>
     </RenderPipeline.Passes>

@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<RenderPass xmlns="https://natsurainko.github.io/beehive.framework/rendering/schema"
+            Class="Beehive.Framework.Demo.Rendering.Passes.LightPass"
+            Type="Graphics">
+    <RenderPass.Parameters>
+        <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
+        <BackBuffer Name="BackBuffer"/>
+        <Texture2D Name="Depth" Format="D32_Float"/>
+        <Texture2D Name="Normal" Format="R16G16B16A16_Float"/>
+    </RenderPass.Parameters>
+
+    <RenderPass.Resources>
+        <StaticSampler Id="NearestSampler" Filter="MinMagMipPoint"/>
+    </RenderPass.Resources>
+
+    <RenderPass.Shaders>
+        <VertexShader Source="Shaders/LightPass.hlsl" EntryPoint="VSMain"/>
+        <PixelShader Source="Shaders/LightPass.hlsl" EntryPoint="PSMain">
+            <PixelShader.Bindings>
+                <ConstantBufferBinding Name="frameConstants" Resource="FrameConstants"/>
+                <ShaderResourceBinding Name="gDepth" Resource="Depth"/>
+                <ShaderResourceBinding Name="gNormal" Resource="Normal"/>
+                <SamplerBinding Name="NearestSampler" Resource="NearestSampler"/>
+            </PixelShader.Bindings>
+        </PixelShader>
+    </RenderPass.Shaders>
+
+    <RenderPass.Targets>
+        <ColorTarget Resource="BackBuffer" ClearColor="0.08 0.09 0.12 1"/>
+    </RenderPass.Targets>
+</RenderPass>

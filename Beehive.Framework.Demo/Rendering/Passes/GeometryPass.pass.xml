@@ -7,7 +7,8 @@
     </RenderPass.Parameters>
     
     <RenderPass.Resources>
-        <Texture2D Id="Depth" Format="D32_Float"/>
+        <Texture2D Id="Depth" Format="D32_Float" OptimizeClearDepth="1.0"/>
+        <Texture2D Id="Normal" Format="R16G16B16A16_Float" OptimizeClearColor="0 0 0 1"/>
     </RenderPass.Resources>
 
     <RenderPass.InputLayout Class="Beehive.Framework.Demo.Rendering.Inputs.Vertex"/>
@@ -18,13 +19,16 @@
                 <ConstantBufferBinding Name="frameConstants" Resource="FrameConstants"/>
             </VertexShader.Bindings>
         </VertexShader>
+        <PixelShader Source="Shaders/GeometryPass.hlsl" EntryPoint="PSMain"/>
     </RenderPass.Shaders>
-    
+
     <RenderPass.Targets>
-        <DepthStencilTarget Resource="Depth"/>
+        <ColorTarget Resource="Normal" ClearColor="0 0 0 1"/>
+        <DepthStencilTarget Resource="Depth" ClearDepth="1.0"/>
     </RenderPass.Targets>
-    
+
     <RenderPass.Outputs>
         <Texture2D Name="Depth" Resource="Depth"/>
+        <Texture2D Name="Normal" Resource="Normal"/>
     </RenderPass.Outputs>
 </RenderPass>

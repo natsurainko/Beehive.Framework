@@ -26,6 +26,7 @@ public unsafe partial class D3D12RenderPipeline(
 
     protected ID3D12Device10* _device;
     protected ID3D12GraphicsCommandList5* _cmd;
+    protected ID3D12DescriptorHeap*[] _heaps = new ID3D12DescriptorHeap*[2];
     
     protected D3D12CommandQueue _directQueue = null!;
     protected D3D12CommandList _commandList = null!;
@@ -83,6 +84,9 @@ public unsafe partial class D3D12RenderPipeline(
             InitializeResources();
             InitializeSwapChainResources();
             InitializePasses(resourceFactory);
+
+            _heaps[0] = _heapSet[DescriptorHeapType.CbvSrvUav].GetDescriptorHeap();
+            _heaps[1] = _heapSet[DescriptorHeapType.Sampler].GetDescriptorHeap();
         }
         commands.EndCommand();
 
@@ -106,6 +110,9 @@ public unsafe partial class D3D12RenderPipeline(
 
             _cmd->RSSetScissorRects(1, ref _scissor);
             _cmd->RSSetViewports(1, ref _viewport);
+
+            fixed (ID3D12DescriptorHeap** heapPtr = _heaps)
+                _cmd->SetDescriptorHeaps(2, heapPtr);
         
             fixed (ResourceBarrier* barrierPtr = ctx.BackBufferBarriers)
             {

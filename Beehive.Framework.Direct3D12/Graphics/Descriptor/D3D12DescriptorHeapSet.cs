@@ -17,12 +17,17 @@ public sealed class D3D12DescriptorHeapSet : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
-    public unsafe D3D12DescriptorHeapSet(ID3D12Device* device, 
+    public unsafe D3D12DescriptorHeapSet(ID3D12Device* device,
         uint cbvSrvUavCount = 1,
         uint samplerCount = 1,
         uint rtvCount = 1,
         uint dsvCount = 1)
     {
+        // The shader-visible heaps are always bound together, so they must exist
+        // even when no descriptors of that category were requested.
+        cbvSrvUavCount = Math.Max(cbvSrvUavCount, 1);
+        samplerCount = Math.Max(samplerCount, 1);
+
         _descriptorHeaps = new D3D12DescriptorHeap[4];
         try
         {

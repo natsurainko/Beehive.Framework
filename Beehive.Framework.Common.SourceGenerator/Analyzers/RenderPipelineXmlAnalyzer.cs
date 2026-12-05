@@ -126,11 +126,13 @@ public partial class RenderPipelineXmlAnalyzer : DiagnosticAnalyzer
                     switch (element.Name.LocalName)
                     {
                         case "Texture2D":
-                            CheckTexture2DResource(context, sourceText, element);
+                        case "Texture2DArray":
+                            CheckTextureResource(context, sourceText, element);
                             break;
 
                         case "ConstantBuffer":
                         case "StructuredBuffer":
+                        case "RWStructuredBuffer":
                         {
                             var classAttr = element.Attribute("Class");
                             if (classAttr is null) break;
@@ -184,6 +186,13 @@ public partial class RenderPipelineXmlAnalyzer : DiagnosticAnalyzer
         }
         #endregion
 
+        #region 6.1 Check Texture Parameter Formats
+        {
+            var root = sourceText.Document.Root!;
+            CheckTextureParameterFormats(context, sourceText, root, GetFileDirectory(context));
+        }
+        #endregion
+
         #region 7. Check RenderPipeline.Pass Graph
         {
             var root = sourceText.Document.Root!;
@@ -227,6 +236,7 @@ public partial class RenderPipelineXmlAnalyzer
     private const string DefinitionFileNotFound         = "BFG0029";
     private const string InvalidBindingSource           = "BFG0030";
     private const string DependencyCycle                = "BFG0031";
+    private const string TextureFormatMismatch          = "BFG0032";
 
     private static readonly ImmutableDictionary<string, DiagnosticDescriptor> DiagnosticsById = new DiagnosticDescriptor[]
     {
@@ -291,7 +301,7 @@ public partial class RenderPipelineXmlAnalyzer
             category: "BFG",
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "ConstantBuffer and StructuredBuffer resource classes must be abstract."
+            description: "Buffer resource classes (ConstantBuffer, StructuredBuffer, RWStructuredBuffer) must be abstract."
         ),
         new(
             id: MissingBufferLayoutAttribute,
@@ -300,7 +310,7 @@ public partial class RenderPipelineXmlAnalyzer
             category: "BFG",
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "The ConstantBuffer and StructuredBuffer resource classes must be annotated with BufferLayoutAttribute."
+            description: "Buffer resource classes (ConstantBuffer, StructuredBuffer, RWStructuredBuffer) must be annotated with BufferLayoutAttribute."
         ),
         new(
             id: ResizeModeWithExplicitSize,
@@ -383,6 +393,15 @@ public partial class RenderPipelineXmlAnalyzer
             isEnabledByDefault: true,
             description: "Explicit dependencies and SourcePass bindings must form an acyclic graph."
         ),
+        new(
+            id: TextureFormatMismatch,
+            title: "Texture format mismatch",
+            messageFormat: "Texture parameter '{0}' of pass '{1}' declares format '{2}', but the bound texture has format '{3}'",
+            category: "BFG",
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "A texture parameter must declare the same format as the texture it is bound to."
+        ),
     }.ToImmutableDictionary(d => d.Id, StringComparer.Ordinal);
 
     private static readonly ImmutableArray<DiagnosticDescriptor> AllDiagnostics = [.. DiagnosticsById.Values];
@@ -462,7 +481,7 @@ public partial class RenderPipelineXmlAnalyzer
         }
     }
 
-    private static void CheckTexture2DResource(
+    private static void CheckTextureResource(
         AdditionalFileAnalysisContext context,
         XmlSourceText sourceText,
         XElement texture)
@@ -532,6 +551,138 @@ public partial class RenderPipelineXmlAnalyzer
                 LocationExtensions.CreateLocation(sourceText, clearStencilAttr),
                 id, format
             ));
+        }
+    }
+
+    private static void CheckTextureParameterFormats(
+        AdditionalFileAnalysisContext context,
+        XmlSourceText sourceText,
+        XElement root,
+        string? pipelineDirectory)
+    {
+        var resources = root.GetChild("RenderPipeline.Resources");
+        var passes = root.GetChild("RenderPipeline.Passes");
+        if (resources is null || passes is null) return;
+
+        // Formats of the texture resources declared by the pipeline.
+        Dictionary<string, string> pipelineFormats = new(StringComparer.Ordinal);
+        foreach (var resource in resources.Elements())
+        {
+            var id = resource.Attribute("Id")?.Value;
+            var format = resource.Attribute("Format")?.Value;
+            if (id is not null && format is not null)
+                pipelineFormats[id] = format;
+        }
+
+        List<XElement> passElements = [.. passes.GetChildren("RenderPass")];
+        Dictionary<string, XElement> passById = new(StringComparer.Ordinal);
+        foreach (var pass in passElements)
+        {
+            if (pass.Attribute("Id")?.Value is { } id)
+                passById[id] = pass;
+        }
+
+        Dictionary<string, XDocument?> definitions = new(StringComparer.Ordinal);
+
+        XDocument? LoadDefinition(XElement pass)
+        {
+            var definitionPath = pass.Attribute("Definition")?.Value;
+            if (definitionPath is null) return null;
+
+            var path = ResolvePath(definitionPath, pipelineDirectory);
+            if (path is null) return null;
+
+            if (definitions.TryGetValue(path, out var cached)) return cached;
+
+            try
+            {
+                cached = XDocument.Load(path);
+            }
+            catch
+            {
+                cached = null;
+            }
+
+            definitions[path] = cached;
+            return cached;
+        }
+
+        string? ResolveBindingFormat(string passId, XElement binding, HashSet<string> visited)
+        {
+            // A pipeline resource carries its format directly.
+            if (binding.Attribute("Resource")?.Value is { } pipelineResource)
+            {
+                return pipelineFormats.TryGetValue(pipelineResource, out var pipelineFormat)
+                    ? pipelineFormat
+                    : null;
+            }
+
+            var sourcePassId = binding.Attribute("SourcePass")?.Value;
+            var outputName = binding.Attribute("Output")?.Value;
+            if (sourcePassId is null || outputName is null) return null;
+            if (!passById.TryGetValue(sourcePassId, out var sourcePass)) return null;
+
+            var sourceDefinition = LoadDefinition(sourcePass);
+            if (sourceDefinition?.Root is not { } sourceRoot) return null;
+
+            var output = sourceRoot.GetChild("RenderPass.Outputs")?.Elements()
+                .FirstOrDefault(element => element.Attribute("Name")?.Value == outputName);
+            var declarationName = output?.Attribute("Resource")?.Value;
+            if (declarationName is null) return null;
+
+            var declaration = sourceRoot.GetChild("RenderPass.Resources")?.Elements()
+                    .FirstOrDefault(element => element.Attribute("Id")?.Value == declarationName)
+                ?? sourceRoot.GetChild("RenderPass.Parameters")?.Elements()
+                    .FirstOrDefault(element => element.Attribute("Name")?.Value == declarationName);
+            if (declaration is null) return null;
+
+            if (declaration.Attribute("Format")?.Value is { } declarationFormat)
+                return declarationFormat;
+
+            // The output forwards an unformatted parameter; follow how its pass binds it.
+            if (!visited.Add($"{sourcePassId}/{declarationName}")) return null;
+
+            var sourceBinding = sourcePass.GetChild("RenderPass.Bindings")?.GetChildren("ResourceBinding")
+                .FirstOrDefault(element => element.Attribute("Name")?.Value == declarationName);
+            return sourceBinding is null
+                ? null
+                : ResolveBindingFormat(sourcePassId, sourceBinding, visited);
+        }
+
+        foreach (var pass in passElements)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
+            var passId = pass.Attribute("Id")?.Value;
+            var definition = LoadDefinition(pass);
+            if (passId is null || definition?.Root is not { } passRoot) continue;
+
+            var parameters = passRoot.GetChild("RenderPass.Parameters");
+            var bindings = pass.GetChild("RenderPass.Bindings");
+            if (parameters is null || bindings is null) continue;
+
+            foreach (var binding in bindings.GetChildren("ResourceBinding"))
+            {
+                var bindingName = binding.Attribute("Name")?.Value;
+                var parameter = parameters.Elements().FirstOrDefault(element =>
+                    element.Name.LocalName is "Texture2D" or "Texture2DArray" &&
+                    element.Attribute("Name")?.Value == bindingName);
+                if (parameter?.Attribute("Format")?.Value is not { } parameterFormat) continue;
+
+                var sourceFormat = ResolveBindingFormat(
+                    passId, binding, new HashSet<string>(StringComparer.Ordinal));
+                if (sourceFormat is null || string.Equals(parameterFormat, sourceFormat, StringComparison.Ordinal))
+                    continue;
+
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticsById[TextureFormatMismatch],
+                    LocationExtensions.CreateLocation(sourceText, binding),
+                    bindingName ?? "<unknown>",
+                    passId,
+                    parameterFormat,
+                    sourceFormat
+                ));
+            }
         }
     }
 
