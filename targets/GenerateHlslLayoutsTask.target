@@ -1,12 +1,12 @@
 <Project>
     <PropertyGroup>
         <LayoutsEnable Condition="'$(LayoutsEnable)' == ''">true</LayoutsEnable>
-        <LayoutsTaskAssembly Condition="'$(LayoutsTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks\Beehive.Framework.BuildTasks.dll</LayoutsTaskAssembly>
+        <LayoutsTaskAssembly Condition="'$(LayoutsTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks/Beehive.Framework.BuildTasks.dll</LayoutsTaskAssembly>
 
-        <LayoutsOutputDirectory Condition="'$(LayoutsOutputDirectory)' == ''">$(MSBuildProjectDirectory)\Shaders\Generated</LayoutsOutputDirectory>
-        <BufferLayoutsOutputFile Condition="'$(BufferLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)\BufferLayouts.hlsli</BufferLayoutsOutputFile>
-        <InputLayoutsOutputFile Condition="'$(InputLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)\InputLayouts.hlsli</InputLayoutsOutputFile>
-        <BindingsOutputDirectory Condition="'$(BindingsOutputDirectory)' == ''">$(LayoutsOutputDirectory)\Bindings</BindingsOutputDirectory>
+        <LayoutsOutputDirectory Condition="'$(LayoutsOutputDirectory)' == ''">$(MSBuildProjectDirectory)/Shaders/Generated</LayoutsOutputDirectory>
+        <BufferLayoutsOutputFile Condition="'$(BufferLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)/BufferLayouts.hlsli</BufferLayoutsOutputFile>
+        <InputLayoutsOutputFile Condition="'$(InputLayoutsOutputFile)' == ''">$(LayoutsOutputDirectory)/InputLayouts.hlsli</InputLayoutsOutputFile>
+        <BindingsOutputDirectory Condition="'$(BindingsOutputDirectory)' == ''">$(LayoutsOutputDirectory)/Bindings</BindingsOutputDirectory>
         <LayoutsCopyToOutput Condition="'$(LayoutsCopyToOutput)' == ''">true</LayoutsCopyToOutput>
     </PropertyGroup>
 
@@ -19,7 +19,7 @@
         DependsOnTargets="ResolveReferences"
         Condition="'$(LayoutsEnable)' == 'true'"
         Inputs="@(Compile);**/*.pass.xml;$(LayoutsTaskAssembly)"
-        Outputs="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli">
+        Outputs="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)/*.Bindings.hlsli">
 
         <ItemGroup>
             <_LayoutSource Include="@(Compile)" />
@@ -37,13 +37,13 @@
             DefineConstants="$(DefineConstants)" />
 
         <ItemGroup>
-            <FileWrites Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli" />
-            <None Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli"
+            <FileWrites Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)/*.Bindings.hlsli" />
+            <None Include="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)/*.Bindings.hlsli"
                   Condition="'$(LayoutsCopyToOutput)' == 'true'" />
         </ItemGroup>
     </Target>
 
     <Target Name="CleanHlslLayouts" AfterTargets="CoreClean">
-        <Delete Files="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)\*.Bindings.hlsli" />
+        <Delete Files="$(BufferLayoutsOutputFile);$(InputLayoutsOutputFile);$(BindingsOutputDirectory)/*.Bindings.hlsli" />
     </Target>
 </Project>
