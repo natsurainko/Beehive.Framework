@@ -8,18 +8,18 @@ using Silk.NET.Windowing;
 namespace Beehive.Framework.OpenGL.Rendering;
 
 public class GLRenderer(
-    RenderPipelineProviderFactory providerFactory, 
-    ILogger<GLRenderer> rendererLogger,
+    RenderPipelineProviderFactory providerFactory,
     ILogger<GLGraphicsDevice> deviceLogger) : IRenderer
 {
     private bool _disposed = false;
-    private GLGraphicsDevice? _graphicsDevice;
     private IRenderPipeline? _renderPipeline;
     private IWindow? _coreWindow;
-    
+
+    public GLGraphicsDevice? GraphicsDevice { get; private set; }
+
     public void Initialize(IWindow coreWindow)
     {
-        _graphicsDevice = new GLGraphicsDevice(coreWindow.CreateOpenGL(), deviceLogger);
+        GraphicsDevice = new GLGraphicsDevice(coreWindow.CreateOpenGL(), deviceLogger);
         _renderPipeline = providerFactory.GetRenderPipelineProvider()?.CreateRenderPipeline();
         _coreWindow = coreWindow;
         
@@ -45,7 +45,7 @@ public class GLRenderer(
         try
         {
             _renderPipeline?.Dispose();
-            _graphicsDevice?.Dispose();
+            GraphicsDevice?.Dispose();
         }
         finally
         {

@@ -23,7 +23,7 @@ public interface ICommandRecorder
 
     void DrawIndexedInstanced(uint indexCountPerInstance, uint instanceCount, uint startIndexLocation, int baseVertexLocation, uint startInstanceLocation);
     
-    void Dispatch();
-    
-    void DispatchIndirect();
+    void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ);
+
+    void DispatchIndirect(GraphicsBufferHandle argumentBuffer, uint offset = 0);
 }

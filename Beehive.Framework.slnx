@@ -7,6 +7,7 @@
   <Project Path="Beehive.Framework.Direct3D12/Beehive.Framework.Direct3D12.csproj" />
   <Project Path="Beehive.Framework.Direct3D12.SourceGenerator/Beehive.Framework.Direct3D12.SourceGenerator.csproj" />
   <Project Path="Beehive.Framework.OpenGL/Beehive.Framework.OpenGL.csproj" />
+  <Project Path="Beehive.Framework.OpenGL.SourceGenerator/Beehive.Framework.OpenGL.SourceGenerator.csproj" />
   <Project Path="Beehive.Framework.Demo/Beehive.Framework.Demo.csproj" />
   <Project Path="Nrk.SourceGenerator.Common/Nrk.SourceGenerator.Common.csproj" />
 
@@ -15,6 +16,7 @@
   </Folder>
   <Folder Name="/targets/">
     <File Path="targets/CompilePassShadersTask.target" />
+    <File Path="targets/CompileOpenGLPassShadersTask.target" />
     <File Path="targets/GenerateHlslLayoutsTask.target" />
   </Folder>
 </Solution>
