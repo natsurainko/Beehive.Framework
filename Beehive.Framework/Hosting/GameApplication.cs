@@ -1,9 +1,10 @@
-﻿using Beehive.Framework.Graphics;
-using Beehive.Framework.Rendering;
+﻿using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Silk.NET.Windowing;
+using Silk.NET.Windowing.Sdl;
 
 namespace Beehive.Framework.Hosting;
 
@@ -23,20 +24,27 @@ public class GameApplication : IDisposable
         if (_runRequested) throw new InvalidOperationException("Game application already launched.");
         _runRequested = true;
 
-        var coreWindow = Services.GetRequiredService<GameWindow>().CoreWindow;
-        var renderer = Services.GetRequiredService<IRenderer>();
-        var graphicsSurface = Services.GetRequiredService<IGraphicsSurface>();
-        var gameLoop = Services.GetRequiredService<GameLoop>();
         var hostAppLifetime = Services.GetRequiredService<IHostApplicationLifetime>();
+        using var stoppingRegistration = hostAppLifetime.ApplicationStopping.Register(Shutdown);
+        
+        SdlWindowing.Use();
+        
+        IWindowSurface windowSurface = Services.GetRequiredService<IWindowSurface>();
+        IWindow nativeWindow = windowSurface.NativeWindow;
+        nativeWindow.Closing += Shutdown;
+        
+        var renderer = Services.GetRequiredService<IRenderer>();
+        var gameLoop = Services.GetRequiredService<GameLoop>();
         
         try
         {
             Host.StartAsync().GetAwaiter().GetResult();
-            using var stoppingRegistration = hostAppLifetime.ApplicationStopping.Register(Shutdown);
-            coreWindow.Closing += Shutdown;
-            coreWindow.Initialize();
-            graphicsSurface.Initialize(coreWindow);
-            renderer.Initialize(coreWindow);
+            
+            GameWindow? userWindow = Services.GetService<GameWindow>();
+            userWindow?.InitializeNativeWindow(nativeWindow);
+            
+            nativeWindow.Initialize();
+            renderer.Initialize();
             
             if (_shutdownSource.IsCancellationRequested) return;
             _launched = true;
@@ -44,8 +52,8 @@ public class GameApplication : IDisposable
             if (_shutdownSource.IsCancellationRequested) return;
             
             gameLoop.Start();
-            coreWindow.Run(() => gameLoop.Tick(coreWindow, _shutdownSource.Token));
-            coreWindow.DoEvents();
+            nativeWindow.Run(() => gameLoop.Tick(_shutdownSource.Token));
+            nativeWindow.DoEvents();
         }
         finally
         {
@@ -55,7 +63,7 @@ public class GameApplication : IDisposable
             // should NOT throw exceptions.
             
             gameLoop.Stop();
-            coreWindow.Closing -= Shutdown;
+            nativeWindow.Closing -= Shutdown;
             if (_launched) OnShuttingDown();
             
             Host.StopAsync().GetAwaiter().GetResult();

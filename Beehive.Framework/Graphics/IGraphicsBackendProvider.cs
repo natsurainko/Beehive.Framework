@@ -1,4 +1,5 @@
 ﻿using Beehive.Framework.Rendering;
+using Beehive.Framework.Windowing;
 
 namespace Beehive.Framework.Graphics;
 
@@ -6,9 +7,7 @@ public interface IGraphicsBackendProvider
 {
     GraphicsBackend Backend { get; }
     
-    WindowGraphicsRequirements GetWindowRequirements();
-
-    IRenderer CreateRenderer();
+    IWindowSurface CreateWindowSurface();
     
-    IGraphicsSurface CreateGraphicsSurface();
+    IRenderer CreateRenderer();
 }

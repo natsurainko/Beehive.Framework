@@ -1,26 +1,30 @@
-﻿using System.Diagnostics;
-using Beehive.Framework.Graphics;
-using Beehive.Framework.Hosting;
+﻿using Beehive.Framework.Hosting.Options;
 using Beehive.Framework.Rendering;
+using Beehive.Framework.Windowing;
+using Microsoft.Extensions.Options;
 using Silk.NET.Windowing;
 
 namespace Beehive.Framework.Runtime;
 
-public class GameLoop
+public sealed class GameLoop(
+    IWindowSurface windowSurface,
+    IRenderer renderer,
+    GameDispatcher dispatcher,
+    IEnumerable<IFixedUpdate> fixedUpdates,
+    IEnumerable<IGameUpdate> updates,
+    IOptions<GameLoopOptions> options)
 {
+    private readonly IWindow _window = windowSurface.NativeWindow;
+    
+    private readonly IFixedUpdate[]  _fixedUpdates = [.. fixedUpdates];
+    private readonly IGameUpdate[] _updates = [.. updates];
+    
     private readonly GameTimer _timer = new();
-    private readonly GameDispatcher _dispatcher;
-
-    private readonly IFixedUpdate[]  _fixedUpdates;
-    private readonly IGameUpdate[] _updates;
     
-    private readonly IRenderer _renderer;
-    private readonly IGraphicsSurface _graphicsSurface;
-    
-    private readonly double _fixedTime;
-    private readonly uint _maxFixedUpdates;
-    private readonly double _maxElapsedTime;
-    private readonly double _timeScale;
+    private readonly double _fixedTime = options.Value.FixedTimeStep;
+    private readonly uint _maxFixedUpdates = options.Value.MaxFixedUpdatesPerIteration;
+    private readonly double _maxElapsedTime = options.Value.MaxElapsedTime;
+    private readonly double _timeScale = options.Value.TimeScale;
     
     private double _fixedAccumulator = 0;
     private double _fixedTotal = 0;
@@ -29,48 +33,20 @@ public class GameLoop
     private double _gameTotal = 0;
     private ulong _gameTicks = 0;
 
-    public GameLoop(IEnumerable<IFixedUpdate> fixedUpdates, 
-        IEnumerable<IGameUpdate> updates,
-        IRenderer renderer,
-        IGraphicsSurface graphicsSurface,
-        GameDispatcher dispatcher,
-        GameApplicationOptions applicationOptions)
+    public void Tick(CancellationToken shutdownToken)
     {
-        _dispatcher = dispatcher;
-        _renderer = renderer;
-        _graphicsSurface = graphicsSurface;
-        _fixedUpdates = fixedUpdates.ToArray();
-        _updates = updates.ToArray();
-        
-        _fixedTime = applicationOptions.GameLoopOptions.FixedTimeStep;
-        _maxFixedUpdates = applicationOptions.GameLoopOptions.MaxFixedUpdatesPerIteration;
-        _maxElapsedTime = applicationOptions.GameLoopOptions.MaxElapsedTime;
-        _timeScale = applicationOptions.GameLoopOptions.TimeScale;
-        
-        if (!double.IsFinite(_fixedTime) || _fixedTime <= 0)
-            throw new ArgumentException(nameof(GameLoopOptions.FixedTimeStep));
-        if (!double.IsFinite(_maxElapsedTime) || _maxElapsedTime <= 0)
-            throw new ArgumentException(nameof(GameLoopOptions.MaxElapsedTime));
-        if (_maxFixedUpdates == 0)
-            throw new ArgumentException(nameof(GameLoopOptions.MaxFixedUpdatesPerIteration));
-        if (!double.IsFinite(_timeScale) || _timeScale < 0)
-            throw new ArgumentException(nameof(GameLoopOptions.TimeScale));
-    }
-
-    public void Tick(IWindow view, CancellationToken shutdownToken)
-    {
-        if (view.IsClosing) return;
+        if (_window.IsClosing) return;
         if (shutdownToken.IsCancellationRequested)
         {
-            view.Close();
+            _window.Close();
             return;
         }
         
-        view.DoEvents();
-        if (view.IsClosing || shutdownToken.IsCancellationRequested) return;
+        _window.DoEvents();
+        if (_window.IsClosing || shutdownToken.IsCancellationRequested) return;
         
-        _dispatcher.ExecutePending();
-        if (view.IsClosing || shutdownToken.IsCancellationRequested) return;
+        dispatcher.ExecutePending();
+        if (_window.IsClosing || shutdownToken.IsCancellationRequested) return;
         
         // Do Timer
         var clockSample = _timer.Sample();
@@ -94,7 +70,7 @@ public class GameLoop
                 }
 
                 stepCount++;
-                if (view.IsClosing || shutdownToken.IsCancellationRequested) return;
+                if (_window.IsClosing || shutdownToken.IsCancellationRequested) return;
             }
 
             if (stepCount == _maxFixedUpdates && _fixedAccumulator >= _fixedTime)
@@ -117,16 +93,14 @@ public class GameLoop
             }
 
             // Render-side updates run after gameplay updates, using the same time sample.
-            _renderer.Update(in updateTime);
+            renderer.Update(in updateTime);
         }
         #endregion
         
-        if (view.WindowState != WindowState.Minimized)
-        {
-            _renderer.Render();
-        }
+        if (_window.WindowState != WindowState.Minimized)
+            renderer.Render();
         
-        _graphicsSurface.Present();
+        windowSurface.Present();
     }
     
     internal void Start()
@@ -144,6 +118,6 @@ public class GameLoop
 
     internal void Stop()
     {
-        _dispatcher.Complete();
+        dispatcher.Complete();
     }
 }

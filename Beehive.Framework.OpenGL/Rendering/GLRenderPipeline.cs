@@ -1,34 +1,31 @@
-using Beehive.Framework.Graphics;
 using Beehive.Framework.OpenGL.Graphics;
+using Beehive.Framework.OpenGL.Windowing;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
+using Beehive.Framework.Windowing;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 
 namespace Beehive.Framework.OpenGL.Rendering;
 
-/// <summary>
-/// Base class of generated OpenGL render pipelines. Mirrors the lifecycle of the
-/// Direct3D 12 pipeline while leaving GL state management to the generated passes.
-/// </summary>
-public partial class GLRenderPipeline(IGraphicsSurface graphicsSurface, IRenderer renderer) : IRenderPipeline
-{
-    protected readonly GLGraphicsSurface _graphicsSurface = (GLGraphicsSurface)graphicsSurface;
-    protected readonly GLRenderer _renderer = (GLRenderer)renderer;
+// ReSharper disable FieldCanBeMadeReadOnly.Global
+// ReSharper disable MemberCanBePrivate.Global
 
-    protected GL _gl = null!;
-    protected GLGraphicsDevice _graphicsDevice = null!;
+public partial class GLRenderPipeline(
+    IWindowSurface windowSurface,
+    GLGraphicsDevice graphicsDevice) : IRenderPipeline
+{
+    protected readonly GLGraphicsDevice _graphicsDevice = graphicsDevice;
+    protected readonly GLWindowSurface _windowSurface = (GLWindowSurface)windowSurface;
+
+    protected GL _gl = graphicsDevice.GetGL();
     protected Vector2D<uint> _frameSize;
 
     private bool _disposed;
 
     public void Initialize()
     {
-        _graphicsDevice = _renderer.GraphicsDevice
-            ?? throw new InvalidOperationException("The OpenGL graphics device has not been created.");
-
-        _gl = _graphicsDevice.GetGL();
-        _frameSize = _graphicsSurface.FrameSize;
+        _frameSize = _windowSurface.FrameSize;
         _gl.Viewport(0, 0, _frameSize.X, _frameSize.Y);
 
         GLGraphicsResourceFactory resourceFactory = new(_gl);

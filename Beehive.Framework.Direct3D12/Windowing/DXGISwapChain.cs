@@ -7,11 +7,10 @@ using Silk.NET.Maths;
 using Silk.NET.Windowing;
 using static Beehive.Framework.Direct3D12.Constants;
 
-namespace Beehive.Framework.Direct3D12.Graphics;
+namespace Beehive.Framework.Direct3D12.Windowing;
 
 public sealed unsafe class DXGISwapChain : IDisposable
 {
-    private readonly ID3D12Device10* _device;
     private readonly D3D12CommandQueue _commandQueue;
     
     private ComPtr<IDXGISwapChain4> _swapChain;
@@ -23,12 +22,12 @@ public sealed unsafe class DXGISwapChain : IDisposable
     private readonly uint _frameCount;
     private uint _frameIndex;
 
-    private EventWaitHandle _frameLatencyEvent;
+    private readonly EventWaitHandle _frameLatencyEvent;
     
-    private uint _presentFlags = 0;
+    private uint _presentFlags;
     private uint _presentSyncInterval = 1;
 
-    public bool EnableVSync
+    public bool VSync
     {
         get;
         set
@@ -55,10 +54,7 @@ public sealed unsafe class DXGISwapChain : IDisposable
         _swapChainDesc.Flags |= (uint)SwapChainFlag.FrameLatencyWaitableObject;
         _swapChainDesc.Width = (uint)window.Size.X;
         _swapChainDesc.Height = (uint)window.Size.Y;
-        
-        SilkMarshal.ThrowHResult(_commandQueue.GetD3D12CommandQueue()->GetDevice(out ComPtr<ID3D12Device10> ppvDevice));
-        _device = ppvDevice.Handle;
-        ppvDevice.Dispose();
+        VSync = window.VSync;
         
         if (commandQueue.GetCommandQueueDesc().Type != CommandListType.Direct)
             throw new ArgumentException("Presentation requires a Direct command queue.", nameof(commandQueue));

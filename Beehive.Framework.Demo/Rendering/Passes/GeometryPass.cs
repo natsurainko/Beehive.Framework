@@ -6,12 +6,13 @@ using Beehive.Framework.Graphics.Command;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Rendering.Buffers;
 using Beehive.Framework.Runtime;
+using Beehive.Framework.Windowing;
 using static Beehive.Framework.Demo.Rendering.Inputs.Vertex;
 
 namespace Beehive.Framework.Demo.Rendering.Passes;
 
 [RenderPass]
-public partial class GeometryPass(IGraphicsSurface graphicsSurface) : IRenderPass, IGameUpdate
+public partial class GeometryPass(IWindowSurface windowSurface) : IRenderPass, IGameUpdate
 {
     private const float CameraDistance = 3f;
     private const float RotationSpeed = 0.8f;
@@ -69,7 +70,7 @@ public partial class GeometryPass(IGraphicsSurface graphicsSurface) : IRenderPas
 
     public void OnInitialized(IGraphicsResourceFactory factory)
     {
-        var frameSize = graphicsSurface.FrameSize;
+        var frameSize = windowSurface.FrameSize;
         _aspectRatio = (float)frameSize.X / frameSize.Y;
 
         _cubeVertexBuffer = factory.CreateVertexBuffer(CubeVertices);

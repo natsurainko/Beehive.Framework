@@ -1,50 +1,38 @@
-﻿using Beehive.Framework.Direct3D12.Graphics;
-using Beehive.Framework.Direct3D12.Graphics.Command;
-using Beehive.Framework.Rendering;
+﻿using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
-using Silk.NET.Direct3D12;
-using Silk.NET.Windowing;
+using Beehive.Framework.Windowing;
 
 namespace Beehive.Framework.Direct3D12.Rendering;
 
-public class D3D12Renderer(D3D12GraphicsDevice graphicsDevice, RenderPipelineProviderFactory providerFactory) : IRenderer
+public sealed class D3D12Renderer(
+    RenderPipelineProviderFactory pipelineProviderFactory,
+    IWindowSurface windowSurface) : IRenderer
 {
-    private bool _disposed = false;
-    
-    public D3D12CommandQueue DirectCommandQueue { get; } = graphicsDevice.CreateCommandQueue(new CommandQueueDesc(CommandListType.Direct));
-    
-    public D3D12CommandQueue ComputeCommandQueue { get; } = graphicsDevice.CreateCommandQueue(new CommandQueueDesc(CommandListType.Compute));
-    
-    public D3D12CommandQueue CopyCommandQueue { get; } = graphicsDevice.CreateCommandQueue(new CommandQueueDesc(CommandListType.Copy));
-    
-    public IRenderPipeline? RenderPipeline { get; private set; }
+    private bool _disposed;
+    private IRenderPipeline? _renderPipeline;
 
-    public void Initialize(IWindow _)
+    public void Initialize()
     {
-        RenderPipeline = providerFactory.GetRenderPipelineProvider()?.CreateRenderPipeline();
-        RenderPipeline?.Initialize();
+        _renderPipeline = pipelineProviderFactory
+            .GetRenderPipelineProvider()?
+            .CreateRenderPipeline();
+            
+        if (_renderPipeline != null)
+        {
+            _renderPipeline.Initialize();
+            windowSurface.NativeWindow.FramebufferResize += size => _renderPipeline.Resize((uint)size.X, (uint)size.Y);   
+        }
     }
 
-    public void Update(in GameUpdateTime gameUpdateTime) => RenderPipeline?.Update(in gameUpdateTime);
+    public void Update(in GameUpdateTime gameUpdateTime) => _renderPipeline?.Update(in gameUpdateTime);
 
-    public void Render() => RenderPipeline?.Execute();
+    public void Render() => _renderPipeline?.Execute();
 
     public void Dispose()
     {
         if (_disposed) return;
         
-        try
-        {
-            DirectCommandQueue.Flush();
-            
-            RenderPipeline?.Dispose();
-            DirectCommandQueue.Dispose();
-            ComputeCommandQueue.Dispose();
-            CopyCommandQueue.Dispose();
-        }
-        finally
-        {
-            _disposed = true;
-        }
+        _disposed = true;
+        _renderPipeline?.Dispose();
     }
 }

@@ -25,8 +25,8 @@ public static class PipelineEmitter
         return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
                     ClassNode(
-                        "GL(IGraphicsSurface graphicsSurface, IRenderer renderer, IServiceProvider serviceProvider)" +
-                        " : GLRenderPipeline(graphicsSurface, renderer)",
+                        "GL(IWindowSurface windowSurface, GLGraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
+                        " : GLRenderPipeline(windowSurface, graphicsDevice)",
                         keywords: ["public", "sealed"])
                         .AddNodes(Fields(emitterContext))
                         .AddSpanLine()
@@ -42,6 +42,7 @@ public static class PipelineEmitter
                 "System",
                 "Beehive.Framework.Graphics",
                 "Beehive.Framework.Hosting",
+                "Beehive.Framework.Windowing",
                 "Beehive.Framework.OpenGL.Graphics",
                 "Beehive.Framework.OpenGL.Rendering",
                 "Beehive.Framework.OpenGL.Rendering.Buffers",
@@ -211,7 +212,7 @@ public static class PipelineEmitter
     {
         var method = MethodNode("void InitializePasses(GLGraphicsResourceFactory resourceFactory)", "protected", "override");
 
-        method.AddLine("var frameSize = _graphicsSurface.FrameSize;");
+        method.AddLine("var frameSize = windowSurface.FrameSize;");
         method.AddNode(EmptyLineNode());
 
         int passIndex = 0;
@@ -416,7 +417,7 @@ public static class PipelineEmitter
     {
         return ClassNode("GLProvider(IServiceProvider serviceProvider) : IRenderPipelineProvider", keywords: ["public", "sealed"])
             .AddNodes(
-                PropertyExpressionNode("GraphicsBackend", "GraphicsBackend",
+                PropertyExpressionNode("Backend", "GraphicsBackend",
                     expression: "GraphicsBackend.OpenGL",
                     keywords: "public"
                 ),

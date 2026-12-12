@@ -11,6 +11,8 @@ public static class GameApplicationBuilderExtensions
     public static GameApplicationBuilder AddOpenGLBackend(this GameApplicationBuilder builder)
     {
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IGraphicsBackendProvider, OpenGLBackendProvider>());
+        builder.Services.AddSingleton<GLGraphicsDevice>();
+        
         return builder;
     }
 }

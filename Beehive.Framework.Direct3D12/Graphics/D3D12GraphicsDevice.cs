@@ -1,6 +1,8 @@
-﻿using Beehive.Framework.Direct3D12.Graphics.Command;
+﻿using System.Collections.Immutable;
+using Beehive.Framework.Direct3D12.Graphics.Command;
 using System.Runtime.InteropServices;
 using Beehive.Framework.Direct3D12.Helpers;
+using Beehive.Framework.Direct3D12.Windowing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Silk.NET.Core.Native;
@@ -14,20 +16,22 @@ namespace Beehive.Framework.Direct3D12.Graphics;
 public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
 {
     private readonly ILogger<D3D12GraphicsDevice> _logger;
-    
+
     // ReSharper disable once InconsistentNaming
     private readonly D3D12 _d3d12Api;
     private readonly DXGI _dxgiApi;
-    
+
     private ComPtr<ID3D12Device10> _device;
     private ComPtr<IDXGIFactory7> _dxgiFactory;
-    
+
     private ComPtr<ID3D12InfoQueue1> _deviceInfoQueue;
     private uint _deviceInfoQueueMessageFuncCookie;
-    
+
     private readonly PfnMessageFunc _deviceInfoQueueMessageFunc;
     private readonly D3D12GraphicsDeviceOptions _deviceOptions;
-    
+
+    public ImmutableDictionary<CommandListType, D3D12CommandQueue> DefaultCommandQueues { get; }
+
     // ReSharper disable once InconsistentNaming
     public D3D12GraphicsDevice(D3D12 d3d12Api, DXGI dxgiApi, IOptions<D3D12GraphicsDeviceOptions> options, ILogger<D3D12GraphicsDevice> logger)
     {
@@ -53,6 +57,12 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
         {
             adapter.Dispose();
         }
+        
+        CommandListType[] types = [CommandListType.Direct, CommandListType.Compute, CommandListType.Copy];
+        DefaultCommandQueues = types.ToImmutableDictionary(
+            t => t, 
+            t => CreateCommandQueue(new CommandQueueDesc(t))
+        );
     }
 
     private int EnumerateAdapters(out ComPtr<IDXGIAdapter1> refAdapter)
@@ -175,6 +185,12 @@ public sealed unsafe partial class D3D12GraphicsDevice : IDisposable
     
     public void Dispose()
     {
+        foreach (var commandQueue in DefaultCommandQueues.Values)
+        {
+            commandQueue.Flush();
+            commandQueue.Dispose();
+        }
+        
         _device.Dispose();
         _device = default;
         _dxgiFactory.Dispose();

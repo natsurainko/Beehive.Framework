@@ -8,7 +8,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
         <!-- Selects the backend the demo sources are compiled against: Direct3D12 or OpenGL. -->
-        <DemoBackend Condition="'$(DemoBackend)' == ''">Direct3D12</DemoBackend>
+        <DemoBackend Condition="'$(DemoBackend)' == ''">OpenGL</DemoBackend>
 
         <!-- Keep both backend builds side by side: ...Demo.Direct3D12.exe / ...Demo.OpenGL.exe. -->
         <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>
@@ -22,7 +22,7 @@
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_OPENGL</DefineConstants>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(DemoBackend)' != 'OpenGL'">
+    <PropertyGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_DIRECT3D12</DefineConstants>
     </PropertyGroup>
 
@@ -39,7 +39,7 @@
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
-    <ItemGroup Condition="'$(DemoBackend)' != 'OpenGL'">
+    <ItemGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
         <ProjectReference Include="..\Beehive.Framework.Direct3D12\Beehive.Framework.Direct3D12.csproj" />
         <ProjectReference Include="..\Beehive.Framework.Direct3D12.SourceGenerator\Beehive.Framework.Direct3D12.SourceGenerator.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

@@ -2,38 +2,32 @@
 
 namespace Beehive.Framework.Windowing;
 
-public abstract partial class GameWindow : IDisposable
+public partial class GameWindow
 {
-    public IWindow CoreWindow { get; }
-
-    public string Title
+    private IWindow? _nativeWindow;
+    
+    internal void InitializeNativeWindow(IWindow nativeWindow)
     {
-        get => CoreWindow.Title;
-        set => CoreWindow.Title = value;
-    }
-    
-    protected GameWindow(IWindow window)
-    {
-        CoreWindow = window;
-        CoreWindow.Load += OnLoad;
-    }
-    
-    public void Show() => CoreWindow.IsVisible = true;
-    
-    public void Hide() => CoreWindow.IsVisible = false;
-
-    public void Close() => CoreWindow.Close();
-    
-    public void Center() => CoreWindow.Center();
-
-    public virtual void Dispose()
-    {
-        CoreWindow.Reset();
-        CoreWindow.Dispose();
+        _nativeWindow = nativeWindow;
+        nativeWindow.Load += OnLoad;
     }
 }
 
-public partial class GameWindow
+public abstract partial class GameWindow
 {
+    public string Title
+    {
+        get => _nativeWindow?.Title ?? string.Empty;
+        set => _nativeWindow?.Title = value;
+    }
+    
+    public void Show() => _nativeWindow?.IsVisible = true;
+    
+    public void Hide() => _nativeWindow?.IsVisible = false;
+
+    public void Close() => _nativeWindow?.Close();
+    
+    public void Center() => _nativeWindow?.Center();
+    
     protected virtual void OnLoad() { }
 }

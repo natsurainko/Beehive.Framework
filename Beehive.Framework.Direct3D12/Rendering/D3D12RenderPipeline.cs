@@ -3,26 +3,24 @@ using Beehive.Framework.Direct3D12.Graphics.Command;
 using Beehive.Framework.Direct3D12.Graphics.Descriptor;
 using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Direct3D12.Rendering.Buffers;
-using Beehive.Framework.Graphics;
+using Beehive.Framework.Direct3D12.Windowing;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
+using Beehive.Framework.Windowing;
 using Silk.NET.Direct3D12;
 using Silk.NET.Maths;
 
 // ReSharper disable FieldCanBeMadeReadOnly.Global
 // ReSharper disable MemberCanBePrivate.Global
-// ReSharper disable InconsistentNaming
 
 namespace Beehive.Framework.Direct3D12.Rendering;
 
 public unsafe partial class D3D12RenderPipeline(
-    IGraphicsSurface graphicsSurface,
-    IRenderer renderer,
+    IWindowSurface windowSurface,
     D3D12GraphicsDevice graphicsDevice) : IRenderPipeline
 {
     protected readonly D3D12GraphicsDevice _graphicsDevice = graphicsDevice;
-    protected readonly D3D12GraphicsSurface _graphicsSurface = (D3D12GraphicsSurface)graphicsSurface;
-    protected readonly D3D12Renderer _renderer = (D3D12Renderer)renderer;
+    protected readonly D3D12WindowSurface _windowSurface = (D3D12WindowSurface)windowSurface;
 
     protected ID3D12Device10* _device;
     protected ID3D12GraphicsCommandList5* _cmd;
@@ -53,8 +51,8 @@ public unsafe partial class D3D12RenderPipeline(
     
     public void Initialize()
     {
-        _swapChain = _graphicsSurface.SwapChain;
-        _directQueue = _renderer.DirectCommandQueue;
+        _swapChain = _windowSurface.SwapChain;
+        _directQueue = _graphicsDevice.DefaultCommandQueues[CommandListType.Direct];
         _commandList = _graphicsDevice.CreateCommandList(CommandListType.Direct);
         
         _device = _graphicsDevice.GetDevice();
@@ -199,7 +197,7 @@ public unsafe partial class D3D12RenderPipeline
     }
 }
 
-public unsafe partial class D3D12RenderPipeline
+public partial class D3D12RenderPipeline
 {
     protected virtual void InitializeResources() { }
     
@@ -210,7 +208,7 @@ public unsafe partial class D3D12RenderPipeline
     protected virtual void DisposeResources() { }
 }
 
-public unsafe partial class D3D12RenderPipeline
+public partial class D3D12RenderPipeline
 {
     protected virtual void InitializePasses(D3D12GraphicsResourceFactory resourceFactory) {}
     
@@ -223,7 +221,7 @@ public unsafe partial class D3D12RenderPipeline
     protected virtual void DisposePasses() { }
 }
 
-public unsafe partial class D3D12RenderPipeline
+public partial class D3D12RenderPipeline
 {
     protected struct FrameContext
     {

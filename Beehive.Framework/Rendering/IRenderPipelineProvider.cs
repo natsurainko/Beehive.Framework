@@ -4,7 +4,7 @@ namespace Beehive.Framework.Rendering;
 
 public interface IRenderPipelineProvider
 {
-    GraphicsBackend GraphicsBackend { get; }
+    GraphicsBackend Backend { get; }
 
     IRenderPipeline CreateRenderPipeline();
 }

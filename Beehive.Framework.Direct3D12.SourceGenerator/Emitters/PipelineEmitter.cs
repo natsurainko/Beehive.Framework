@@ -19,8 +19,8 @@ public static partial class PipelineEmitter
 
         return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
-                    ClassNode("D3D12(IGraphicsSurface graphicsSurface, IRenderer renderer, D3D12GraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
-                              " : D3D12RenderPipeline(graphicsSurface, renderer, graphicsDevice)", keywords: ["public", "sealed", "unsafe"])
+                    ClassNode("D3D12(IWindowSurface windowSurface, D3D12GraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
+                              " : D3D12RenderPipeline(windowSurface, graphicsDevice)", keywords: ["public", "sealed", "unsafe"])
                         .AddNodes(Fields(emitterContext))
                         .AddSpanLine()
                         .AddNodes(Methods(emitterContext))
@@ -39,6 +39,7 @@ public static partial class PipelineEmitter
                 "Beehive.Framework.Hosting",
                 "Beehive.Framework.Runtime",
                 "Beehive.Framework.Rendering",
+                "Beehive.Framework.Windowing",
                 "Beehive.Framework.Direct3D12.Graphics",
                 "Beehive.Framework.Direct3D12.Helpers",
                 "Beehive.Framework.Direct3D12.Rendering",

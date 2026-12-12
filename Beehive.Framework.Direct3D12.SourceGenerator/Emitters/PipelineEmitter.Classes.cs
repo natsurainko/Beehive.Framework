@@ -10,7 +10,7 @@ public static partial class PipelineEmitter
     {
         return ClassNode("D3D12Provider(IServiceProvider serviceProvider) : IRenderPipelineProvider", keywords: ["public", "sealed"])
             .AddNodes(
-                PropertyExpressionNode("GraphicsBackend", "GraphicsBackend",
+                PropertyExpressionNode("Backend", "GraphicsBackend",
                     expression: "GraphicsBackend.Direct3D12",
                     keywords: "public"
                 ),

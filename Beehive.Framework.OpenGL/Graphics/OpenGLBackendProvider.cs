@@ -1,32 +1,39 @@
 ﻿using Beehive.Framework.Graphics;
 using Beehive.Framework.OpenGL.Rendering;
+using Beehive.Framework.OpenGL.Windowing;
 using Beehive.Framework.Rendering;
+using Beehive.Framework.Windowing;
 using Microsoft.Extensions.DependencyInjection;
-using Silk.NET.Windowing;
+using Microsoft.Extensions.Logging;
 
 namespace Beehive.Framework.OpenGL.Graphics;
 
-public class OpenGLBackendProvider(IServiceProvider serviceProvider) : IGraphicsBackendProvider
+public sealed partial class OpenGLBackendProvider(
+    IServiceProvider serviceProvider,
+    ILogger<OpenGLBackendProvider> logger) : IGraphicsBackendProvider
 {
-    private static readonly GraphicsAPI DefaultGLGraphicsAPI = new
-    (
-        ContextAPI.OpenGL,
-        ContextProfile.Core,
-        ContextFlags.Default,
-        new APIVersion(4, 6)
-    );
-    
     public GraphicsBackend Backend => GraphicsBackend.OpenGL;
     
-    public WindowGraphicsRequirements GetWindowRequirements() => new()
+    public IWindowSurface CreateWindowSurface()
     {
-        WindowContextAPI = DefaultGLGraphicsAPI,
-        // The swap-chain back buffer has no depth/stencil attachment; passes own their targets.
-        PreferredDepthBufferBits = 0,
-        PreferredStencilBufferBits = 0,
-    };
-    
-    public IRenderer CreateRenderer() => ActivatorUtilities.CreateInstance<GLRenderer>(serviceProvider);
+        GLWindowSurface windowSurface = ActivatorUtilities.CreateInstance<GLWindowSurface>(serviceProvider);
+        GLWindowSurfaceCreated();
+        return windowSurface;
+    }
 
-    public IGraphicsSurface CreateGraphicsSurface() => ActivatorUtilities.CreateInstance<GLGraphicsSurface>(serviceProvider);
+    public IRenderer CreateRenderer()
+    {
+        GLRenderer renderer = ActivatorUtilities.CreateInstance<GLRenderer>(serviceProvider);
+        GLRendererCreated();
+        return renderer;
+    }
+}
+
+public sealed partial class OpenGLBackendProvider
+{
+    [LoggerMessage(Level = LogLevel.Information, Message = "IWindowSurface created with OpenGL backend.")]
+    private partial void GLWindowSurfaceCreated();
+    
+    [LoggerMessage(Level = LogLevel.Information, Message = "IRenderer created with OpenGL backend.")]
+    private partial void GLRendererCreated();
 }
