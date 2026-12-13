@@ -1,0 +1,63 @@
+<Project>
+    <PropertyGroup>
+        <PassShadersEnable Condition="'$(PassShadersEnable)' == ''">true</PassShadersEnable>
+        <PassShadersTaskAssembly Condition="'$(PassShadersTaskAssembly)' == ''">$(MSBuildThisFileDirectory)BuildTasks/Beehive.Framework.BuildTasks.dll</PassShadersTaskAssembly>
+        <PassShadersDxcPath Condition="'$(PassShadersDxcPath)' == ''">dxc</PassShadersDxcPath>
+        <PassShadersShaderModel Condition="'$(PassShadersShaderModel)' == ''">6_0</PassShadersShaderModel>
+        <MetalSpirvCrossLibrary Condition="'$(MetalSpirvCrossLibrary)' == '' and '$(VULKAN_SDK)' != '' and Exists('$(VULKAN_SDK)/lib/libspirv-cross-c-shared.dylib')">$(VULKAN_SDK)/lib/libspirv-cross-c-shared.dylib</MetalSpirvCrossLibrary>
+        <MetalSpirvCrossLibrary Condition="'$(MetalSpirvCrossLibrary)' == '' and '$(NETCoreSdkPortableRuntimeIdentifier)' == 'osx-arm64' and Exists('/opt/homebrew/lib/libspirv-cross-c-shared.dylib')">/opt/homebrew/lib/libspirv-cross-c-shared.dylib</MetalSpirvCrossLibrary>
+        <MetalSpirvCrossLibrary Condition="'$(MetalSpirvCrossLibrary)' == '' and Exists('/usr/local/lib/libspirv-cross-c-shared.dylib')">/usr/local/lib/libspirv-cross-c-shared.dylib</MetalSpirvCrossLibrary>
+        <MetalSpirvCrossLibrary Condition="'$(MetalSpirvCrossLibrary)' == ''">libspirv-cross-c-shared.dylib</MetalSpirvCrossLibrary>
+    </PropertyGroup>
+
+    <UsingTask TaskName="Beehive.Framework.BuildTasks.Tasks.CompileMetalPassShadersTask"
+               AssemblyFile="$(PassShadersTaskAssembly)" />
+
+    <Target Name="CompileMetalPassShadersTaskTarget"
+            BeforeTargets="AssignTargetPaths"
+            DependsOnTargets="$(PassShadersDependsOn)"
+            Condition="'$(MetalPrecompiledDirectory)' == '' and '$(PassShadersEnable)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+        <PropertyGroup>
+            <_MetalShaderDirectory>$(IntermediateOutputPath)Shaders/Metal</_MetalShaderDirectory>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <_MetalPassShaderSource Include="**/*.pass.xml" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+        </ItemGroup>
+
+        <CompileMetalPassShadersTask Condition="'@(_MetalPassShaderSource)' != ''"
+                                     Sources="@(_MetalPassShaderSource)"
+                                     ProjectDirectory="$(MSBuildProjectDirectory)"
+                                     DxcPath="$(PassShadersDxcPath)"
+                                     SpirvCrossLibrary="$(MetalSpirvCrossLibrary)"
+                                     IncludeDirectories="@(PassShaderIncludeDirectory)"
+                                     OutputDirectory="$(_MetalShaderDirectory)"
+                                     ShaderModel="$(PassShadersShaderModel)">
+            <Output TaskParameter="CompiledShaders" ItemName="_MetalPassShaderCompiled" />
+            <Output TaskParameter="IntermediateFiles" ItemName="FileWrites" />
+        </CompileMetalPassShadersTask>
+
+        <ItemGroup>
+            <EmbeddedResource Include="@(_MetalPassShaderCompiled)" />
+            <FileWrites Include="@(_MetalPassShaderCompiled)" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="EmbedPrecompiledMetalPassShaders"
+            BeforeTargets="AssignTargetPaths"
+            Condition="'$(MetalPrecompiledDirectory)' != '' and '$(PassShadersEnable)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+        <ItemGroup>
+            <_MetalMslSource Include="$(MetalPrecompiledDirectory)/*.msl" />
+            <_MetalMslReflection Include="@(_MetalMslSource->'%(FullPath).xml')" />
+        </ItemGroup>
+        <Error Condition="'@(_MetalMslSource)' == ''"
+               Text="No .msl shaders found in $(MetalPrecompiledDirectory)." />
+        <Error Condition="!Exists('%(_MetalMslReflection.FullPath)')"
+               Text="Missing Metal shader reflection: %(_MetalMslReflection.FullPath)." />
+        <ItemGroup>
+            <EmbeddedResource Include="@(_MetalMslSource);@(_MetalMslReflection)" WithCulture="false">
+                <LogicalName>%(Filename)%(Extension)</LogicalName>
+            </EmbeddedResource>
+        </ItemGroup>
+    </Target>
+</Project>

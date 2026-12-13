@@ -1,4 +1,4 @@
-﻿using Beehive.Framework.Demo;
+using Beehive.Framework.Demo;
 using Beehive.Framework.Demo.Rendering;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Hosting;
@@ -8,11 +8,13 @@ using Serilog;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
 
-#if !BEEHIVE_BACKEND_OPENGL
+#if BEEHIVE_BACKEND_METAL
+using Beehive.Framework.Metal.Hosting;
+#elif BEEHIVE_BACKEND_OPENGL
+using Beehive.Framework.OpenGL.Hosting;
+#else
 using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Hosting;
-#else
-using Beehive.Framework.OpenGL.Hosting;
 #endif
 
 GameApplicationBuilder builder = new();
@@ -35,17 +37,19 @@ builder.Services.AddSerilog(configure =>
             l.WriteTo.Console(outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}][{Level:u3}] <{SourceContext}>: {Message:lj}{NewLine}{Exception}"));
 });
 
-#if !BEEHIVE_BACKEND_OPENGL
-builder.AddDirect3D12Backend();
-builder.AddDirect3D12GeneratedPipeline();
-
-builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.Direct3D12);
-builder.Services.Configure<D3D12GraphicsDeviceOptions>(o => o.EnableDebugLayer = true);
-#else
+#if BEEHIVE_BACKEND_METAL
+builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.Metal);
+builder.AddMetalBackend();
+builder.AddMetalGeneratedPipeline();
+#elif BEEHIVE_BACKEND_OPENGL
+builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.OpenGL);
 builder.AddOpenGLBackend();
 builder.AddOpenGLGeneratedPipeline();
-
-builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.OpenGL);
+#else
+builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.Direct3D12);
+builder.Services.Configure<D3D12GraphicsDeviceOptions>(o => o.EnableDebugLayer = true);
+builder.AddDirect3D12Backend();
+builder.AddDirect3D12GeneratedPipeline();
 #endif
 
 using var application = builder.Build<DemoGameApplication>();

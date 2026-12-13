@@ -7,10 +7,10 @@
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
-        <!-- Selects the backend the demo sources are compiled against: Direct3D12 or OpenGL. -->
-        <DemoBackend Condition="'$(DemoBackend)' == ''">OpenGL</DemoBackend>
+        <!-- Selects the backend the demo sources are compiled against: Direct3D12, OpenGL or Metal. -->
+        <DemoBackend Condition="'$(DemoBackend)' == ''">Metal</DemoBackend>
 
-        <!-- Keep both backend builds side by side: ...Demo.Direct3D12.exe / ...Demo.OpenGL.exe. -->
+        <!-- Keep the executable for each backend under its own name. -->
         <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>
 
         <!-- Native AOT publish. Native dependencies such as SDL2 are copied next
@@ -22,6 +22,10 @@
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_OPENGL</DefineConstants>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(DemoBackend)' == 'Metal'">
+        <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_METAL</DefineConstants>
+    </PropertyGroup>
+    
     <PropertyGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_DIRECT3D12</DefineConstants>
     </PropertyGroup>
@@ -45,6 +49,14 @@
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
+    <ItemGroup Condition="'$(DemoBackend)' == 'Metal'">
+        <ProjectReference Include="../Beehive.Framework.Metal/Beehive.Framework.Metal.csproj" />
+        <ProjectReference Include="../Beehive.Framework.Metal.SourceGenerator/Beehive.Framework.Metal.SourceGenerator.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="../Beehive.Framework.BuildTasks/Beehive.Framework.BuildTasks.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
+
     <ItemGroup>
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
@@ -60,6 +72,7 @@
     </PropertyGroup>
 
     <Import Project="..\targets\GenerateHlslLayoutsTask.target" />
-    <Import Project="..\targets\CompilePassShadersTask.target" Condition="'$(DemoBackend)' != 'OpenGL'" />
+    <Import Project="..\targets\CompilePassShadersTask.target" Condition="'$(DemoBackend)' != 'OpenGL' and '$(DemoBackend)' != 'Metal'" />
+    <Import Project="..\targets\CompileMetalPassShadersTask.target" Condition="'$(DemoBackend)' == 'Metal'" />
     <Import Project="..\targets\CompileOpenGLPassShadersTask.target" Condition="'$(DemoBackend)' == 'OpenGL'" />
 </Project>

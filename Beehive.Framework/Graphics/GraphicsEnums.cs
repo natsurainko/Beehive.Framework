@@ -32,7 +32,12 @@ public enum GraphicsBackend
     /// <summary>
     /// 暂不应该使用此值。Vulkan 图形后端暂未实现。
     /// </summary>
-    Vulkan = 4
+    Vulkan = 4,
+    
+    /// <summary>
+    /// Metal 图形后端
+    /// </summary>
+    Metal = 5,
 }
 
 /// <summary>
