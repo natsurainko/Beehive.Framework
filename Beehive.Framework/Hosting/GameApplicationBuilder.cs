@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
 using Microsoft.Extensions.Configuration;
@@ -25,16 +24,11 @@ public class GameApplicationBuilder : IHostApplicationBuilder
         Services.AddSingleton<BackendProviderResolver>();
         
         Services.AddOptions<WindowSurfaceOptions>();
-        Services.AddSingleton<IWindowSurface>(p => 
-            p.GetRequiredService<BackendProviderResolver>().GetBackendProvider().CreateWindowSurface());
-        
+
         Services.AddSingleton<IValidateOptions<GameLoopOptions>, GameLoopOptionsValidator>();
         Services.AddOptions<GameLoopOptions>().ValidateOnStart();
         Services.AddSingleton<GameLoop>();
         Services.AddSingleton<GameDispatcher>();
-        
-        Services.AddSingleton<IRenderer>(p => 
-            p.GetRequiredService<BackendProviderResolver>().GetBackendProvider().CreateRenderer());
     }
 
     public IDictionary<object, object> Properties => (_builder as IHostApplicationBuilder).Properties;
@@ -64,7 +58,8 @@ public class GameApplicationBuilder : IHostApplicationBuilder
         if (Services.Any(descriptor => descriptor.ServiceType == typeof(GameWindow)))
             throw new InvalidOperationException( "The primary game window has already been configured.");
         
-        Services.AddSingleton<GameWindow, TWindow>();
+        Services.AddSingleton<TWindow>();
+        Services.AddSingleton<GameWindow, TWindow>(p => p.GetRequiredService<TWindow>());
         return this;
     }
     

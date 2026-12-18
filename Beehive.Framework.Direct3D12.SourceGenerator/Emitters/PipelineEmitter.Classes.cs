@@ -14,8 +14,8 @@ public static partial class PipelineEmitter
                     expression: "GraphicsBackend.Direct3D12",
                     keywords: "public"
                 ),
-                MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
-                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.D3D12>(serviceProvider)",
+                MethodExpressionNode("IRenderPipeline CreateRenderPipeline(IWindowSurface windowSurface)",
+                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.D3D12>(serviceProvider, windowSurface)",
                     keywords: "public"
                 )
             );

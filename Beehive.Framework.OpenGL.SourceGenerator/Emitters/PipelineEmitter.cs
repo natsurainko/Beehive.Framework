@@ -25,8 +25,8 @@ public static class PipelineEmitter
         return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
                     ClassNode(
-                        "GL(IWindowSurface windowSurface, GLGraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
-                        " : GLRenderPipeline(windowSurface, graphicsDevice)",
+                        "GL(IWindowSurface windowSurface, IServiceProvider serviceProvider)" +
+                        " : GLRenderPipeline(windowSurface)",
                         keywords: ["public", "sealed"])
                         .AddNodes(Fields(emitterContext))
                         .AddSpanLine()
@@ -220,7 +220,7 @@ public static class PipelineEmitter
     {
         var method = MethodNode("void InitializePasses(GLGraphicsResourceFactory resourceFactory)", "protected", "override");
 
-        method.AddLine("var frameSize = windowSurface.FrameSize;");
+        method.AddLine("var frameSize = _windowSurface.FrameSize;");
         method.AddNode(EmptyLineNode());
 
         int passIndex = 0;
@@ -230,7 +230,7 @@ public static class PipelineEmitter
                 method.AddNode(EmptyLineNode());
 
             method.AddLines(BuildPassBindingLines(context, node));
-            method.AddLine($"{node.Id.ToFieldName()}.InitializePass(_graphicsDevice, resourceFactory, frameSize);");
+            method.AddLine($"{node.Id.ToFieldName()}.InitializePass(_windowSurface, resourceFactory, frameSize);");
         }
 
         return method;
@@ -417,8 +417,8 @@ public static class PipelineEmitter
                     expression: "GraphicsBackend.OpenGL",
                     keywords: "public"
                 ),
-                MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
-                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.GL>(serviceProvider)",
+                MethodExpressionNode("IRenderPipeline CreateRenderPipeline(IWindowSurface windowSurface)",
+                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.GL>(serviceProvider, windowSurface)",
                     keywords: "public"
                 )
             );

@@ -1,7 +1,7 @@
 using Beehive.Framework.Direct3D12.Graphics.Command;
-using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Windowing;
 using Microsoft.Win32.SafeHandles;
+using SDL3;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
@@ -61,7 +61,8 @@ public sealed unsafe class DXGISwapChain : IDisposable
         if (commandQueue.GetCommandQueueDesc().Type != CommandListType.Direct)
             throw new ArgumentException("Presentation requires a Direct command queue.", nameof(commandQueue));
 
-        IntPtr windowHandle = window.GetWindowHandle();
+        uint properties = SDL.GetWindowProperties(window.SdlHandle);
+        IntPtr windowHandle = SDL.GetPointerProperty(properties, "SDL.window.win32.hwnd", 0);
         if (windowHandle == IntPtr.Zero)
             throw new ArgumentException("An initialized window handle is required.", nameof(windowHandle));
         

@@ -50,5 +50,5 @@ builder.AddOpenGLGeneratedPipeline();
 builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.OpenGL);
 #endif
 
-using var application = builder.Build<DemoGameApplication>();
-application.Run();
+builder.Build<DemoGameApplication>()
+    .Run(args);

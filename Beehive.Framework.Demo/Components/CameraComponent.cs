@@ -1,10 +1,9 @@
 using System.Numerics;
 using Beehive.Framework.Runtime;
-using Beehive.Framework.Windowing;
 
 namespace Beehive.Framework.Demo.Components;
 
-public sealed class CameraComponent(IWindowSurface windowSurface) : IGameUpdate
+public sealed class CameraComponent(MainWindow window) : IGameUpdate
 {
     private const float CameraDistance = 3f;
     private const float FieldOfView = MathF.PI / 3f;
@@ -23,7 +22,7 @@ public sealed class CameraComponent(IWindowSurface windowSurface) : IGameUpdate
 
     public void Update(in GameUpdateTime gameUpdateTime)
     {
-        var frameSize = windowSurface.FrameSize;
+        var frameSize = window.NativeWindow.FrameBufferSize;
         float aspectRatio = frameSize.Y > 0 ? (float)frameSize.X / frameSize.Y : 1f;
 
         View = Matrix4x4.CreateLookAt(Position, Vector3.Zero, Vector3.UnitY);

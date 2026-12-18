@@ -5,7 +5,6 @@ using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Direct3D12.Rendering.Buffers;
 using Beehive.Framework.Direct3D12.Windowing;
 using Beehive.Framework.Rendering;
-using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
 using Silk.NET.Direct3D12;
 using Silk.NET.Maths;
@@ -125,6 +124,9 @@ public unsafe partial class D3D12RenderPipeline(
         _scissor.Max.Y = unchecked((int)height);
         _viewport.Width = width;
         _viewport.Height = height;
+        
+        width = Math.Max(width, 1);
+        height = Math.Max(height, 1);
         
         ResizeSwapChainResources();
         ResizeResources(width, height);

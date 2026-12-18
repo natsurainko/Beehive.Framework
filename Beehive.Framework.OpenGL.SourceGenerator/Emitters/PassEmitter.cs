@@ -45,6 +45,7 @@ public static class PassEmitter
                 "Beehive.Framework.Content",
                 "Beehive.Framework.Graphics",
                 "Beehive.Framework.OpenGL.Graphics",
+                "Beehive.Framework.OpenGL.Windowing",
                 "Beehive.Framework.OpenGL.Graphics.Command",
                 "Beehive.Framework.OpenGL.Rendering.Buffers",
                 "Beehive.Framework.Rendering",
@@ -166,7 +167,7 @@ public static class PassEmitter
     private static BlockGenerationNode InitializePassMethod(PassEmitterContext context)
     {
         var method = MethodNode(
-            "void InitializePass(GLGraphicsDevice graphicsDevice, GLGraphicsResourceFactory resourceFactory, Vector2D<uint> frameSize)",
+            "void InitializePass(GLWindowSurface windowSurface, GLGraphicsResourceFactory resourceFactory, Vector2D<uint> frameSize)",
             "public");
 
         // OpenGL cannot combine the default framebuffer with texture attachments.
@@ -179,7 +180,7 @@ public static class PassEmitter
             return method;
         }
 
-        method.AddLine("_gl = graphicsDevice.GetGL();");
+        method.AddLine("_gl = windowSurface.GL;");
 
         foreach (var textureModel in context.Textures)
         {
@@ -216,7 +217,7 @@ public static class PassEmitter
 
             if (context.InputLayout is null)
             {
-                method.AddLine("_vao = graphicsDevice.EmptyVertexArray;");
+                method.AddLine("_vao = windowSurface.EmptyVertexArray;");
             }
             else
             {

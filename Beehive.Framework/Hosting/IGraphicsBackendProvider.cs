@@ -1,14 +1,14 @@
 ﻿using Beehive.Framework.Graphics;
-using Beehive.Framework.Rendering;
 using Beehive.Framework.Windowing;
+using SDL3;
 
 namespace Beehive.Framework.Hosting;
 
 public interface IGraphicsBackendProvider
 {
     GraphicsBackend Backend { get; }
-    
-    IWindowSurface CreateWindowSurface();
-    
-    IRenderer CreateRenderer();
+
+    void ConfigureNativeWindow(ref SDL.WindowFlags flags);
+
+    IWindowSurface CreateWindowSurface(NativeWindow nativeWindow);
 }

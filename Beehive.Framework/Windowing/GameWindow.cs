@@ -2,7 +2,7 @@
 
 public partial class GameWindow
 {
-    protected NativeWindow NativeWindow = null!;
+    public NativeWindow NativeWindow { get; private set; } = null!;
     
     internal void Initialize(NativeWindow nativeWindow)
     {
