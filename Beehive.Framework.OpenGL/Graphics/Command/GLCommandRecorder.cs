@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Graphics.Command;
 using Beehive.Framework.OpenGL.Rendering.Buffers;
-using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 
@@ -75,20 +75,6 @@ public unsafe struct GLCommandRecorder(
             throw new ArgumentException("The vertex buffer was not created by the OpenGL backend.", nameof(vertexBuffer));
 
         gl.VertexArrayVertexBuffer(vao, 0, buffer.BufferHandle, (nint)offset, vertexLayout.Stride);
-
-        foreach (GLVertexAttribute attribute in vertexLayout.Attributes)
-        {
-            gl.VertexArrayAttribFormat(
-                vao,
-                attribute.Location,
-                attribute.Components,
-                VertexAttribType.Float,
-                attribute.Normalized,
-                attribute.Offset + offset);
-
-            gl.VertexArrayAttribBinding(vao, attribute.Location, 0);
-            gl.EnableVertexArrayAttrib(vao, attribute.Location);
-        }
     }
 
     public void SetIndexBuffer<TIndex>(IndexBuffer<TIndex> indexBuffer, uint offset = 0)

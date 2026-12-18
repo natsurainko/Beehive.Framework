@@ -1,12 +1,12 @@
 ﻿using Beehive.Framework.Demo;
+using Beehive.Framework.Demo.Components;
 using Beehive.Framework.Demo.Rendering;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Hosting;
-using Beehive.Framework.Hosting.Options;
+using Beehive.Framework.Windowing;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using Silk.NET.Maths;
-using Silk.NET.Windowing;
 
 #if !BEEHIVE_BACKEND_OPENGL
 using Beehive.Framework.Direct3D12.Graphics;
@@ -20,12 +20,14 @@ builder.ConfigureWindow<MainWindow>();
 builder.Services.Configure<WindowSurfaceOptions>(o =>
 {
     var windowOptions = WindowOptions.Default;
-    windowOptions.IsVisible = true;
     windowOptions.Size = new Vector2D<int>(800, 600);
     windowOptions.Title = "Beehive Framework Demo";
 
     o.NativeWindowOptions = windowOptions;
 });
+
+builder.AddGameComponent<CameraComponent>();
+builder.AddGameComponent<CubeComponent>();
 
 builder.Services.AddSerilog(configure =>
 {

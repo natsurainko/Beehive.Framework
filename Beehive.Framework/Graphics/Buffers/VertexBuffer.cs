@@ -1,6 +1,4 @@
-﻿using Beehive.Framework.Graphics;
-
-namespace Beehive.Framework.Rendering.Buffers;
+﻿namespace Beehive.Framework.Graphics.Buffers;
 
 public abstract class VertexBuffer<TVertex> : IDisposable where TVertex : unmanaged
 {

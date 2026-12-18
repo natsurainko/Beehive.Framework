@@ -1,6 +1,6 @@
 ﻿using Beehive.Framework.Graphics;
 
-namespace Beehive.Framework.Hosting.Options;
+namespace Beehive.Framework.Hosting;
 
 /// <summary>
 /// 游戏应用的配置项

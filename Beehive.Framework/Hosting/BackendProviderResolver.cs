@@ -1,15 +1,11 @@
-﻿using Beehive.Framework.Hosting.Options;
+﻿using Beehive.Framework.Rendering;
 using Microsoft.Extensions.Options;
 
-namespace Beehive.Framework.Graphics;
+namespace Beehive.Framework.Hosting;
 
-/// <summary>
-/// 图形后端提供工厂，由框架内部使用
-/// </summary>
-/// <param name="backendProviders"></param>
-/// <param name="options"></param>
-internal sealed class GraphicsBackendProviderFactory(
+public sealed class BackendProviderResolver(
     IEnumerable<IGraphicsBackendProvider> backendProviders,
+    IEnumerable<IRenderPipelineProvider> pipelineProviders,
     IOptions<GameApplicationOptions> options)
 {
     private readonly GameApplicationOptions _options = options.Value;
@@ -19,6 +15,11 @@ internal sealed class GraphicsBackendProviderFactory(
         .Where(provider => provider.Backend == options.Value.GraphicsBackend)
         .ToArray();
 
+    // 仅筛选目标图形后端提供
+    private readonly IRenderPipelineProvider[] _pipelineProviders = pipelineProviders
+        .Where(provider => provider.Backend == options.Value.GraphicsBackend)
+        .ToArray();
+    
     /// <summary>
     /// 返回目标图形后端提供
     /// </summary>
@@ -29,5 +30,17 @@ internal sealed class GraphicsBackendProviderFactory(
         0 => throw new InvalidOperationException($"No graphics backend provider is registered for '{_options.GraphicsBackend}'."),
         > 1 => throw new InvalidOperationException($"Multiple graphics backend providers are registered for '{_options.GraphicsBackend}'."),
         _ => _backendProviders[0],
+    };
+    
+    /// <summary>
+    /// 返回目标图形后端提供
+    /// </summary>
+    /// <returns></returns>
+    /// <exception cref="InvalidOperationException">当有多个目标图形后端时，将抛出该异常</exception>
+    public IRenderPipelineProvider? GetRenderPipelineProvider() => _pipelineProviders.Length switch
+    {
+        0 => null,
+        > 1 => throw new InvalidOperationException($"Multiple graphics backend providers are registered for '{_options.GraphicsBackend}'."),
+        _ => _pipelineProviders[0]
     };
 }

@@ -1,10 +1,10 @@
-﻿using Beehive.Framework.Rendering;
+﻿using System.Runtime.CompilerServices;
+using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Silk.NET.Windowing;
-using Silk.NET.Windowing.Sdl;
+using SDL3;
 
 namespace Beehive.Framework.Hosting;
 
@@ -26,12 +26,11 @@ public class GameApplication : IDisposable
 
         var hostAppLifetime = Services.GetRequiredService<IHostApplicationLifetime>();
         using var stoppingRegistration = hostAppLifetime.ApplicationStopping.Register(Shutdown);
-        
-        SdlWindowing.Use();
+
+        SDL.Init(SDL.InitFlags.Video);
         
         IWindowSurface windowSurface = Services.GetRequiredService<IWindowSurface>();
-        IWindow nativeWindow = windowSurface.NativeWindow;
-        nativeWindow.Closing += Shutdown;
+        NativeWindow nativeWindow = windowSurface.NativeWindow;
         
         var renderer = Services.GetRequiredService<IRenderer>();
         var gameLoop = Services.GetRequiredService<GameLoop>();
@@ -41,9 +40,7 @@ public class GameApplication : IDisposable
             Host.StartAsync().GetAwaiter().GetResult();
             
             GameWindow? userWindow = Services.GetService<GameWindow>();
-            userWindow?.InitializeNativeWindow(nativeWindow);
-            
-            nativeWindow.Initialize();
+            userWindow?.Initialize(nativeWindow);
             renderer.Initialize();
             
             if (_shutdownSource.IsCancellationRequested) return;
@@ -51,22 +48,61 @@ public class GameApplication : IDisposable
             OnLaunched();
             if (_shutdownSource.IsCancellationRequested) return;
             
-            gameLoop.Start();
-            nativeWindow.Run(() => gameLoop.Tick(_shutdownSource.Token));
-            nativeWindow.DoEvents();
+            RunMainLoop(windowSurface, renderer, gameLoop);
         }
         finally
         {
-            // We have agreed that
-            // overrides of `GameApplication.OnLaunched`,
-            // as well as the `StopAsync` methods for the various services within the `Host`,
-            // should NOT throw exceptions.
-            
-            gameLoop.Stop();
-            nativeWindow.Closing -= Shutdown;
-            if (_launched) OnShuttingDown();
+            if (_launched)
+                OnShuttingDown();
             
             Host.StopAsync().GetAwaiter().GetResult();
+        }
+    }
+
+    private void RunMainLoop(IWindowSurface windowSurface, IRenderer renderer, GameLoop gameLoop)
+    {
+        NativeWindow nativeWindow = windowSurface.NativeWindow;
+        SDL.AddEventWatch(WindowExposed, nint.Zero);
+        
+        gameLoop.Start();
+        
+        while (!_shutdownSource.IsCancellationRequested)
+        {
+            while (SDL.PollEvent(out var e))
+            {
+                switch (e.Type)
+                {
+                    case (uint)SDL.EventType.Quit:
+                        Shutdown();
+                        continue;
+                    case >= (uint)SDL.EventType.WindowFirst and <= (uint)SDL.EventType.WindowLast when
+                        e.Window.WindowID == nativeWindow.WindowId:
+                        nativeWindow.DoEvent(e);
+                        break;
+                }
+            }
+            
+            LoopTick();
+        }
+        
+        gameLoop.Stop();
+        return;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void LoopTick()
+        {
+            gameLoop.Tick(_shutdownSource.Token);
+                
+            if (nativeWindow is { IsHidden: false, IsMinimized: false })
+                renderer.Render();
+                
+            windowSurface.Present();
+        }
+        
+        bool WindowExposed(nint userdata, ref SDL.Event @event)
+        {
+            if (@event.Type == (uint)SDL.EventType.WindowExposed) LoopTick();
+            return true;
         }
     }
 
@@ -74,15 +110,9 @@ public class GameApplication : IDisposable
 
     public void Dispose()
     {
-        try
-        {
-            // The host will release registered services in reverse order.
-            Host.Dispose();
-        }
-        finally
-        {
-            _shutdownSource.Dispose();
-        }
+        Host.Dispose();
+        _shutdownSource.Dispose();
+        SDL.Quit();
     }
     
     protected virtual void OnLaunched() { }

@@ -4,6 +4,7 @@
             Type="Graphics">
     <RenderPass.Parameters>
         <ConstantBuffer Name="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
+        <StructuredBuffer Name="ObjectConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants"/>
         <!-- Bound to a pipeline-level texture so the G-buffer survives this pass. -->
         <Texture2D Name="Normal" Format="R16G16B16A16_Float"/>
     </RenderPass.Parameters>
@@ -18,6 +19,7 @@
         <VertexShader Source="Shaders/GeometryPass.hlsl" EntryPoint="VSMain">
             <VertexShader.Bindings>
                 <ConstantBufferBinding Name="frameConstants" Resource="FrameConstants"/>
+                <ShaderResourceBinding Name="objectConstants" Resource="ObjectConstants"/>
             </VertexShader.Bindings>
         </VertexShader>
         <PixelShader Source="Shaders/GeometryPass.hlsl" EntryPoint="PSMain"/>

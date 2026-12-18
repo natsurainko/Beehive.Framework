@@ -3,12 +3,12 @@ using Beehive.Framework.Direct3D12.Graphics.Command;
 using System.Runtime.InteropServices;
 using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Direct3D12.Windowing;
+using Beehive.Framework.Windowing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
-using Silk.NET.Windowing;
 using static Beehive.Framework.Direct3D12.Constants;
 
 namespace Beehive.Framework.Direct3D12.Graphics;
@@ -240,7 +240,7 @@ public partial class D3D12GraphicsDevice
     
     public unsafe D3D12CommandList CreateCommandList(CommandListType commandListType) => new((ID3D12Device5*)_device.Handle, commandListType);
     
-    public unsafe DXGISwapChain CreateSwapChain(D3D12CommandQueue commandQueue, IWindow window, in SwapChainDesc1 desc)
+    public unsafe DXGISwapChain CreateSwapChain(D3D12CommandQueue commandQueue, NativeWindow window, in SwapChainDesc1 desc)
     {
         if ((desc.Flags & (uint)SwapChainFlag.AllowTearing) != 0)
         {

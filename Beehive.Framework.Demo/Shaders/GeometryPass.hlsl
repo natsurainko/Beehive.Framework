@@ -15,8 +15,9 @@ struct VSOutput
 VSOutput VSMain(Vertex vsInput)
 {
     VSOutput output;
-    output.Position = mul(float4(vsInput.Position, 1.0f), frameConstants.ViewProjectionMatrix);
-    output.Normal = vsInput.Normal;
+    float4 worldPosition = mul(float4(vsInput.Position, 1.0f), objectConstants[0].World);
+    output.Position = mul(worldPosition, frameConstants.ViewProjectionMatrix);
+    output.Normal = normalize(mul(float4(vsInput.Normal, 0.0f), objectConstants[0].WorldInverseTranspose).xyz);
 
     return output;
 }

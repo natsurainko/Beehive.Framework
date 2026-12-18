@@ -1,6 +1,6 @@
 ﻿using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Helpers;
-using Beehive.Framework.Rendering.Buffers;
+using Beehive.Framework.Graphics.Buffers;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Range = Silk.NET.Direct3D12.Range;

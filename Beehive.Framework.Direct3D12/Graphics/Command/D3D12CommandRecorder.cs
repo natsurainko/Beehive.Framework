@@ -1,7 +1,7 @@
 ﻿using Beehive.Framework.Direct3D12.Rendering.Buffers;
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Graphics.Command;
-using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.Maths;

@@ -1,6 +1,4 @@
-﻿using Silk.NET.Windowing;
-
-namespace Beehive.Framework.Hosting.Options;
+﻿namespace Beehive.Framework.Windowing;
 
 /// <summary>
 /// 窗口呈现层的配置项

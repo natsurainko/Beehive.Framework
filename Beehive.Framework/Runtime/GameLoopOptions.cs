@@ -1,7 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
-namespace Beehive.Framework.Hosting.Options;
+namespace Beehive.Framework.Runtime;
 
 /// <summary>
 /// 用于 GameLoopOptions 的内部校验器

@@ -93,11 +93,6 @@ public unsafe partial class D3D12RenderPipeline(
         _directQueue.WaitForFence(fenceValue);
     }
 
-    public void Update(in GameUpdateTime gameUpdateTime)
-    {
-        UpdatePasses(in gameUpdateTime);
-    }
-
     public void Execute()
     {
         ref var ctx = ref _frameContexts[_swapChain.GetCurrentFrameIndex()];
@@ -211,8 +206,6 @@ public partial class D3D12RenderPipeline
 public partial class D3D12RenderPipeline
 {
     protected virtual void InitializePasses(D3D12GraphicsResourceFactory resourceFactory) {}
-    
-    protected virtual void UpdatePasses(in GameUpdateTime gameUpdateTime) { }
     
     protected virtual void ResizePasses(uint width, uint height) { }
 

@@ -34,8 +34,6 @@ public partial class GLRenderPipeline(
         InitializePasses(resourceFactory);
     }
 
-    public void Update(in GameUpdateTime gameUpdateTime) => UpdatePasses(in gameUpdateTime);
-
     public void Execute()
     {
         UploadResources();
@@ -69,8 +67,6 @@ public partial class GLRenderPipeline(
     protected virtual void DisposeResources() { }
 
     protected virtual void InitializePasses(GLGraphicsResourceFactory resourceFactory) { }
-
-    protected virtual void UpdatePasses(in GameUpdateTime gameUpdateTime) { }
 
     protected virtual void ExecutePasses() { }
 

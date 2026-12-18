@@ -1,11 +1,13 @@
-﻿using Beehive.Framework.Rendering;
-using Beehive.Framework.Runtime;
+﻿using Beehive.Framework.Hosting;
+using Beehive.Framework.OpenGL.Graphics;
+using Beehive.Framework.Rendering;
 using Beehive.Framework.Windowing;
 
 namespace Beehive.Framework.OpenGL.Rendering;
 
 public sealed class GLRenderer(
-    RenderPipelineProviderFactory pipelineProviderFactory,
+    BackendProviderResolver backendProviderResolver,
+    GLGraphicsDevice graphicsDevice,
     IWindowSurface windowSurface) : IRenderer
 {
     private bool _disposed;
@@ -13,18 +15,16 @@ public sealed class GLRenderer(
 
     public void Initialize()
     {
-        _renderPipeline = pipelineProviderFactory
+        _renderPipeline = backendProviderResolver
             .GetRenderPipelineProvider()?
             .CreateRenderPipeline();
             
         if (_renderPipeline != null)
         {
             _renderPipeline.Initialize();
-            windowSurface.NativeWindow.FramebufferResize += size => _renderPipeline.Resize((uint)size.X, (uint)size.Y);   
+            windowSurface.NativeWindow.FrameBufferResized += size => _renderPipeline.Resize((uint)size.X, (uint)size.Y);   
         }
     }
-
-    public void Update(in GameUpdateTime gameUpdateTime) => _renderPipeline?.Update(in gameUpdateTime);
 
     public void Render() => _renderPipeline?.Execute();
 

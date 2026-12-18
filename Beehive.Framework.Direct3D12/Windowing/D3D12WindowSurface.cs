@@ -1,11 +1,9 @@
 ﻿using Beehive.Framework.Direct3D12.Graphics;
-using Beehive.Framework.Hosting.Options;
 using Beehive.Framework.Windowing;
 using Microsoft.Extensions.Options;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
 using Silk.NET.Maths;
-using Silk.NET.Windowing;
 
 namespace Beehive.Framework.Direct3D12.Windowing;
 
@@ -15,9 +13,9 @@ public sealed class D3D12WindowSurface : IWindowSurface
     
     private bool _disposed;
     
-    public IWindow NativeWindow { get; }
+    public NativeWindow NativeWindow { get; }
 
-    public DXGISwapChain SwapChain { get; private set; } = null!;
+    public DXGISwapChain SwapChain { get; }
     
     public Vector2D<uint> FrameSize { get; private set; }
 
@@ -32,10 +30,9 @@ public sealed class D3D12WindowSurface : IWindowSurface
         _graphicsDevice = graphicsDevice;
         WindowSurfaceOptions surfaceOptions = options.Value;
         
-        FrameSize = surfaceOptions.NativeWindowOptions.Size.As<uint>();
         NativeWindow = CreateNativeWindow(surfaceOptions);
-        NativeWindow.Load += OnNativeWindowLoaded;
-        NativeWindow.FramebufferResize += OnFrameBufferResized;
+        SwapChain = CreateSwapChain(surfaceOptions);
+        FrameSize = NativeWindow.FrameBufferSize.As<uint>();
     }
 
     public void Present()
@@ -49,8 +46,7 @@ public sealed class D3D12WindowSurface : IWindowSurface
     {
         if (_disposed) return;
         
-        NativeWindow.Load -= OnNativeWindowLoaded;
-        NativeWindow.FramebufferResize -= OnFrameBufferResized;
+        NativeWindow.FrameBufferResized -= OnFrameBufferResized;
         NativeWindow.Dispose();
         
         SwapChain.WaitForFrameFence();
@@ -59,20 +55,18 @@ public sealed class D3D12WindowSurface : IWindowSurface
         _disposed = true;
     }
 
-    private IWindow CreateNativeWindow(WindowSurfaceOptions options)
+    private NativeWindow CreateNativeWindow(WindowSurfaceOptions options)
     {
-        // D3D12 的窗口不使用 Silk.NET 提供的 GL/VK API
-        WindowOptions windowOptions = options.NativeWindowOptions;
-        windowOptions.API = GraphicsAPI.None;
-        windowOptions.VSync = options.VSync;
+        // D3D12 的窗口不需要对 WindowOptions 做修改
+        NativeWindow nativeWindow = NativeWindow.Create(options.NativeWindowOptions);
+        nativeWindow.FrameBufferResized += OnFrameBufferResized;
         
-        return Window.Create(windowOptions);
+        return nativeWindow;
     }
 
-    private void OnNativeWindowLoaded()
+    private DXGISwapChain CreateSwapChain(WindowSurfaceOptions options)
     {
-        // SwapChain 需要在 Window Handle Loaded 后才能被创建
-        SwapChain = _graphicsDevice.CreateSwapChain
+        DXGISwapChain swapChain = _graphicsDevice.CreateSwapChain
         (
             _graphicsDevice.DefaultCommandQueues[CommandListType.Direct],
             NativeWindow,
@@ -90,8 +84,10 @@ public sealed class D3D12WindowSurface : IWindowSurface
             }
         );
 
-        SwapChain.WaitForFrameLatency();
-        SwapChain.WaitForFrameFence();
+        swapChain.VSync = options.VSync;
+        swapChain.WaitForFrameLatency();
+        swapChain.WaitForFrameFence();
+        return swapChain;
     }
     
     private void OnFrameBufferResized(Vector2D<int> size)

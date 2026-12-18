@@ -214,9 +214,15 @@ public static class PassEmitter
                 $"Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, {vertexShader.Stage}ShaderResourceName)), " +
                 $"Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, {pixelShader.Stage}ShaderResourceName)));");
 
-            method.AddLine(context.Model.InputLayout is null
-                ? "_vao = graphicsDevice.EmptyVertexArray;"
-                : "_vao = _gl.CreateVertexArray();");
+            if (context.InputLayout is null)
+            {
+                method.AddLine("_vao = graphicsDevice.EmptyVertexArray;");
+            }
+            else
+            {
+                method.AddLine("_vao = _gl.CreateVertexArray();");
+                method.AddLine("_vertexLayout.ConfigureVertexArray(_gl, _vao);");
+            }
         }
         else if (context.Model.Type == RenderPassKindModel.Compute)
         {
@@ -523,7 +529,7 @@ public static class PassEmitter
         {
             method.AddLine("_program.Dispose();");
 
-            if (context.Model.Type == RenderPassKindModel.Graphics && context.Model.InputLayout is not null)
+            if (context.Model.Type == RenderPassKindModel.Graphics && context.InputLayout is not null)
                 method.AddLine("_gl.DeleteVertexArray(_vao);");
         }
 

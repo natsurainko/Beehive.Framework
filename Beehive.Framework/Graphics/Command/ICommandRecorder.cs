@@ -1,4 +1,4 @@
-﻿using Beehive.Framework.Rendering.Buffers;
+﻿using Beehive.Framework.Graphics.Buffers;
 using Silk.NET.Maths;
 
 namespace Beehive.Framework.Graphics.Command;

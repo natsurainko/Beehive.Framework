@@ -4,8 +4,8 @@ namespace Beehive.Framework.Demo;
 
 public class MainWindow : GameWindow
 {
-    protected override void OnLoad()
+    protected override void OnInitialized()
     {
-        Center();
+        NativeWindow.Center();
     }
 }

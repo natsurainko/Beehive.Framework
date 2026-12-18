@@ -1,5 +1,4 @@
 ﻿using Beehive.Framework.Direct3D12.Graphics;
-using Beehive.Framework.Graphics;
 using Beehive.Framework.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

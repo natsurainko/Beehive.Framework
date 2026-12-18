@@ -1,7 +1,8 @@
-﻿using Beehive.Framework.Rendering;
+﻿using Beehive.Framework.Graphics;
+using Beehive.Framework.Rendering;
 using Beehive.Framework.Windowing;
 
-namespace Beehive.Framework.Graphics;
+namespace Beehive.Framework.Hosting;
 
 public interface IGraphicsBackendProvider
 {

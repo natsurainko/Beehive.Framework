@@ -1,6 +1,7 @@
 ﻿using Beehive.Framework.Direct3D12.Rendering;
 using Beehive.Framework.Direct3D12.Windowing;
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Hosting;
 using Beehive.Framework.Rendering;
 using Beehive.Framework.Windowing;
 using Microsoft.Extensions.DependencyInjection;

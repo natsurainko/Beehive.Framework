@@ -1,4 +1,4 @@
-﻿namespace Beehive.Framework.Graphics;
+﻿namespace Beehive.Framework.Graphics.Buffers;
 
 public readonly struct GraphicsBufferHandle(ulong handle)
 {

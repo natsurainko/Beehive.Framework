@@ -8,9 +8,7 @@
 public enum GraphicsBackend
 {
     /// <summary>
-    /// 未指定图形后端。这会导致
-    /// <see cref="GraphicsBackendProviderFactory.GetBackendProvider"/>
-    /// 抛出异常
+    /// 未指定图形后端。这会导致解析目标图形后端提供者时抛出异常。
     /// </summary>
     None = 0,
 

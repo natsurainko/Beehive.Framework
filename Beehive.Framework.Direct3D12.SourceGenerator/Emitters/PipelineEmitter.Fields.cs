@@ -11,11 +11,24 @@ public static partial class PipelineEmitter
     private static IEnumerable<IGenerationNode> Fields(PipelineEmitterContext context)
     {
         if (!context.ShouldGenerateMembers) yield break;
-
+        
+        foreach (var node in UserPipelineField(context)) yield return node;
         foreach (var node in RenderPassFields(context)) yield return node;
         foreach (var node in ResourceUsageFields(context)) yield return node;
         foreach (var node in PassBarrierFields(context)) yield return node;
         foreach (var node in ResourceFields(context)) yield return node;
+    }
+
+    // 0. User Pipeline Field
+    private static IEnumerable<IGenerationNode> UserPipelineField(PipelineEmitterContext context)
+    {
+        string userPipelineType = context.Class.GetQualifiedName();
+        
+        yield return FieldExpressionNode("_userPipeline", userPipelineType,
+            expression: $"ActivatorUtilities.CreateInstance<{userPipelineType}>(serviceProvider)",
+            keywords: ["private", "readonly"]);
+        
+        yield return SpanLineNode();
     }
 
     // 1. Declared Render Passes

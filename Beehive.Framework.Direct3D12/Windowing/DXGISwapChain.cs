@@ -1,10 +1,11 @@
 using Beehive.Framework.Direct3D12.Graphics.Command;
+using Beehive.Framework.Direct3D12.Helpers;
+using Beehive.Framework.Windowing;
 using Microsoft.Win32.SafeHandles;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
 using Silk.NET.Maths;
-using Silk.NET.Windowing;
 using static Beehive.Framework.Direct3D12.Constants;
 
 namespace Beehive.Framework.Direct3D12.Windowing;
@@ -47,20 +48,21 @@ public sealed unsafe class DXGISwapChain : IDisposable
         }
     }
 
-    public DXGISwapChain(D3D12CommandQueue commandQueue, IDXGIFactory7* dxgiFactory, IWindow window, in SwapChainDesc1 swapChainDesc)
+    public DXGISwapChain(D3D12CommandQueue commandQueue, IDXGIFactory7* dxgiFactory, NativeWindow window, in SwapChainDesc1 swapChainDesc)
     {
         _commandQueue = commandQueue;
         _swapChainDesc = swapChainDesc;
         _swapChainDesc.Flags |= (uint)SwapChainFlag.FrameLatencyWaitableObject;
-        _swapChainDesc.Width = (uint)window.Size.X;
-        _swapChainDesc.Height = (uint)window.Size.Y;
-        VSync = window.VSync;
+
+        Vector2D<uint> frameSize = window.FrameBufferSize.As<uint>();
+        _swapChainDesc.Width = frameSize.X;
+        _swapChainDesc.Height = frameSize.Y;
         
         if (commandQueue.GetCommandQueueDesc().Type != CommandListType.Direct)
             throw new ArgumentException("Presentation requires a Direct command queue.", nameof(commandQueue));
 
-        IntPtr windowHandle = window.Native?.Win32?.Hwnd ?? throw new InvalidOperationException();
-        if (windowHandle == IntPtr.Zero) 
+        IntPtr windowHandle = window.GetWindowHandle();
+        if (windowHandle == IntPtr.Zero)
             throw new ArgumentException("An initialized window handle is required.", nameof(windowHandle));
         
         using ComPtr<IDXGISwapChain1> baseSwapChain = default;

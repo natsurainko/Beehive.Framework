@@ -10,7 +10,13 @@ public static class NameHelper
 
     public static string GetStructuredBufferType(StructuredBufferParameterModel structuredBufferModel)
         => $"IStructuredBuffer<{structuredBufferModel.Class.GetQualifiedTypeName()}>";
+    
+    public static string GetConstantBufferType(ConstantBufferResourceModel constantBufferModel)
+        => $"IConstantBuffer<{constantBufferModel.Class.GetQualifiedTypeName()}>";
 
+    public static string GetStructuredBufferType(StructuredBufferResourceModel structuredBufferModel)
+        => $"IStructuredBuffer<{structuredBufferModel.Class.GetQualifiedTypeName()}>";
+    
     public static string GetBufferLayoutFieldType(BufferLayoutModel.BufferFieldModel field)
     {
         return field.Type switch

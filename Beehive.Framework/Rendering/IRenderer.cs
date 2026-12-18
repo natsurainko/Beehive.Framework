@@ -1,8 +1,6 @@
-﻿using Beehive.Framework.Runtime;
+﻿namespace Beehive.Framework.Rendering;
 
-namespace Beehive.Framework.Rendering;
-
-public interface IRenderer : IDisposable, IGameUpdate
+public interface IRenderer : IDisposable
 {
     void Initialize();
     

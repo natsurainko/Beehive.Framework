@@ -1,21 +1,13 @@
-﻿using Beehive.Framework.Hosting.Options;
-using Beehive.Framework.Rendering;
-using Beehive.Framework.Windowing;
-using Microsoft.Extensions.Options;
-using Silk.NET.Windowing;
+﻿using Microsoft.Extensions.Options;
 
 namespace Beehive.Framework.Runtime;
 
 public sealed class GameLoop(
-    IWindowSurface windowSurface,
-    IRenderer renderer,
     GameDispatcher dispatcher,
     IEnumerable<IFixedUpdate> fixedUpdates,
     IEnumerable<IGameUpdate> updates,
     IOptions<GameLoopOptions> options)
 {
-    private readonly IWindow _window = windowSurface.NativeWindow;
-    
     private readonly IFixedUpdate[]  _fixedUpdates = [.. fixedUpdates];
     private readonly IGameUpdate[] _updates = [.. updates];
     
@@ -35,18 +27,9 @@ public sealed class GameLoop(
 
     public void Tick(CancellationToken shutdownToken)
     {
-        if (_window.IsClosing) return;
-        if (shutdownToken.IsCancellationRequested)
-        {
-            _window.Close();
-            return;
-        }
-        
-        _window.DoEvents();
-        if (_window.IsClosing || shutdownToken.IsCancellationRequested) return;
+        if (shutdownToken.IsCancellationRequested) return;
         
         dispatcher.ExecutePending();
-        if (_window.IsClosing || shutdownToken.IsCancellationRequested) return;
         
         // Do Timer
         var clockSample = _timer.Sample();
@@ -64,13 +47,12 @@ public sealed class GameLoop(
                 _fixedTicks++;
 
                 FixedUpdateTime updateTime = new(_fixedTime, _fixedTotal, _fixedTicks);
+                
                 foreach (var fixedUpdate in _fixedUpdates)
-                {
                     fixedUpdate.FixedUpdate(in updateTime);
-                }
 
                 stepCount++;
-                if (_window.IsClosing || shutdownToken.IsCancellationRequested) return;
+                if (shutdownToken.IsCancellationRequested) return;
             }
 
             if (stepCount == _maxFixedUpdates && _fixedAccumulator >= _fixedTime)
@@ -86,21 +68,19 @@ public sealed class GameLoop(
             _gameTotal += scaledDelta;
             _gameTicks++;
 
-            GameUpdateTime updateTime = new(scaledDelta, _gameTotal, clockSample.Elapsed, clockSample.Total, _gameTicks);
+            GameUpdateTime updateTime = new
+            (
+                scaledDelta,
+                _gameTotal,
+                clockSample.Elapsed,
+                clockSample.Total,
+                _gameTicks
+            );
+            
             foreach (var gameUpdate in _updates)
-            {
                 gameUpdate.Update(in updateTime);
-            }
-
-            // Render-side updates run after gameplay updates, using the same time sample.
-            renderer.Update(in updateTime);
         }
         #endregion
-        
-        if (_window.WindowState != WindowState.Minimized)
-            renderer.Render();
-        
-        windowSurface.Present();
     }
     
     internal void Start()

@@ -4,10 +4,6 @@ using Beehive.Framework.Rendering;
 
 namespace Beehive.Framework.Demo.Rendering.Passes;
 
-/// <summary>
-/// Compile-time verification pass for compute programs and structured buffers.
-/// It is intentionally not part of the demo pipeline.
-/// </summary>
 [RenderPass]
 public partial class ComputeTestPass : IRenderPass
 {

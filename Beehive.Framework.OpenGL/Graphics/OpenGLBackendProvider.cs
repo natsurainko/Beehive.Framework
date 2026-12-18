@@ -1,4 +1,5 @@
 ﻿using Beehive.Framework.Graphics;
+using Beehive.Framework.Hosting;
 using Beehive.Framework.OpenGL.Rendering;
 using Beehive.Framework.OpenGL.Windowing;
 using Beehive.Framework.Rendering;
