@@ -40,11 +40,23 @@ public readonly unsafe struct D3D12CommandRecorder(ID3D12GraphicsCommandList5* c
         cmd->IASetPrimitiveTopology(topology);
     }
 
-    public void SetVertexBuffer<TVertex>(uint slot, VertexBuffer<TVertex> vertexBuffer, uint offset = 0) where TVertex : unmanaged 
-        => cmd->IASetVertexBuffers(slot, 1, ref (vertexBuffer as D3D12VertexBuffer<TVertex>)!.BufferView);
+    public void SetVertexBuffer<TVertex>(uint slot, VertexBuffer<TVertex> vertexBuffer, uint offset = 0) where TVertex : unmanaged
+    {
+        VertexBufferView bufferView = (vertexBuffer as D3D12VertexBuffer<TVertex>)!.BufferView;
+        bufferView.BufferLocation += offset;
+        bufferView.SizeInBytes -= offset;
+        
+        cmd->IASetVertexBuffers(slot, 1, ref bufferView);
+    }
 
     public void SetIndexBuffer<TIndex>(IndexBuffer<TIndex> indexBuffer, uint offset = 0) where TIndex : unmanaged
-        => cmd->IASetIndexBuffer(ref (indexBuffer as D3D12IndexBuffer<TIndex>)!.BufferView);
+    {
+        IndexBufferView bufferView = (indexBuffer as D3D12IndexBuffer<TIndex>)!.BufferView;
+        bufferView.BufferLocation += offset;
+        bufferView.SizeInBytes -= offset;
+        
+        cmd->IASetIndexBuffer(ref bufferView);
+    }
 
     public void DrawInstanced(uint vertexCountPerInstance, uint instanceCount, uint startVertexLocation, uint startInstanceLocation)
         => cmd->DrawInstanced(vertexCountPerInstance, instanceCount, startVertexLocation, startInstanceLocation);
@@ -57,5 +69,4 @@ public readonly unsafe struct D3D12CommandRecorder(ID3D12GraphicsCommandList5* c
 
     public void DispatchIndirect(GraphicsBufferHandle argumentBuffer, uint offset = 0)
         => throw new NotImplementedException("DispatchIndirect requires an indirect command signature.");
-
 }

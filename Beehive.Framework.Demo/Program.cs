@@ -17,17 +17,17 @@ using Beehive.Framework.OpenGL.Hosting;
 
 GameApplicationBuilder builder = new();
 builder.ConfigureWindow<MainWindow>();
-builder.Services.Configure<WindowSurfaceOptions>(o =>
+builder.Services.Configure<GameWindowOptions>(o =>
 {
-    var windowOptions = WindowOptions.Default;
-    windowOptions.Size = new Vector2D<int>(800, 600);
-    windowOptions.Title = "Beehive Framework Demo";
-
-    o.NativeWindowOptions = windowOptions;
+    o.Window = o.Window with
+    {
+        Size = new Vector2D<int>(800, 600),
+        Title = "Beehive Framework Demo"
+    };
 });
 
-builder.AddGameComponent<CameraComponent>();
-builder.AddGameComponent<CubeComponent>();
+builder.AddGameUpdateComponent<CameraComponent>();
+builder.AddGameUpdateComponent<CubeComponent>();
 
 builder.Services.AddSerilog(configure =>
 {

@@ -1,111 +1,93 @@
-﻿using SDL3;
+﻿using Beehive.Framework.Windowing.Sdl;
+using SDL3;
 using Silk.NET.Maths;
 
 namespace Beehive.Framework.Windowing;
 
-public sealed class NativeWindow : IDisposable
+/// <summary>
+/// Provides access to a native window that the framework creates and destroys.
+/// </summary>
+public sealed class NativeWindow
 {
-    private IntPtr _handle;
-    private SDL.WindowFlags _flags;
-    private bool _disposed;
+    private nint _handle;
+    private volatile bool _closeRequested;
 
-    public IntPtr SdlHandle => _handle;
+    private nint Handle => _handle != 0 ? _handle : throw new ObjectDisposedException(nameof(NativeWindow));
+    private SDL.WindowFlags Flags => SDL.GetWindowFlags(Handle);
 
-    public bool IsHidden => (_flags & SDL.WindowFlags.Hidden) != 0;
-    public bool IsResizable => (_flags & SDL.WindowFlags.Resizable) != 0;
-    public bool IsMinimized => (_flags & SDL.WindowFlags.Minimized) != 0;
-    public bool IsMaximized => (_flags & SDL.WindowFlags.Maximized) != 0;
-    public bool IsFullscreen => (_flags & SDL.WindowFlags.Fullscreen) != 0;
-    public bool IsFocused => (_flags & SDL.WindowFlags.InputFocus) != 0;
-    public bool IsOccluded => (_flags & SDL.WindowFlags.Occluded) != 0;
+    public bool IsHidden => (Flags & SDL.WindowFlags.Hidden) != 0;
+    public bool IsResizable => (Flags & SDL.WindowFlags.Resizable) != 0;
+    public bool IsMinimized => (Flags & SDL.WindowFlags.Minimized) != 0;
+    public bool IsMaximized => (Flags & SDL.WindowFlags.Maximized) != 0;
+    public bool IsFullscreen => (Flags & SDL.WindowFlags.Fullscreen) != 0;
+    public bool IsFocused => (Flags & SDL.WindowFlags.InputFocus) != 0;
+    public bool IsOccluded => (Flags & SDL.WindowFlags.Occluded) != 0;
 
+    /// <summary>
+    /// Gets or sets the client area size in logical window coordinates, which may differ from pixels on high-DPI displays.
+    /// </summary>
     public Vector2D<int> Size
     {
-        get => SDL.GetWindowSize(_handle, out var w, out var h)
-            ? new Vector2D<int>(w, h)
-            : Vector2D<int>.Zero;
-        set => SDL.SetWindowSize(_handle, value.X, value.Y);
+        get
+        {
+            SdlHelper.ThrowIfFailed(SDL.GetWindowSize(Handle, out int width, out int height));
+            return new Vector2D<int>(width, height);
+        }
+        set => SdlHelper.ThrowIfFailed(SDL.SetWindowSize(Handle, value.X, value.Y));
     }
 
     public string Title
     {
-        get => SDL.GetWindowTitle(_handle);
-        set => SDL.SetWindowTitle(_handle, value);
+        get => SDL.GetWindowTitle(Handle);
+        set => SdlHelper.ThrowIfFailed(SDL.SetWindowTitle(Handle, value));
     }
 
     public uint WindowId { get; }
 
+    /// <summary>
+    /// Gets the last reported size of the window's client area in pixels.
+    /// </summary>
     public Vector2D<int> FrameBufferSize { get; private set; }
 
-    internal IWindowSurface? Surface { get; private set; }
+    internal bool IsCloseRequested => _closeRequested;
 
-    internal NativeWindow(IntPtr handle)
+    internal bool CanDraw => FrameBufferSize is { X: > 0, Y: > 0 } &&
+        (Flags & (SDL.WindowFlags.Hidden | SDL.WindowFlags.Minimized)) == 0;
+
+    internal NativeWindow(nint handle)
     {
         _handle = handle;
-        _flags = SDL.GetWindowFlags(handle);
-
         WindowId = SDL.GetWindowID(handle);
-        SDL.GetWindowSizeInPixels(_handle, out int width, out int height);
+        RefreshFrameBufferSize();
+    }
+
+    internal void RefreshFrameBufferSize()
+    {
+        SdlHelper.ThrowIfFailed(SDL.GetWindowSizeInPixels(Handle, out int width, out int height));
         FrameBufferSize = new Vector2D<int>(width, height);
     }
 
-    internal void DoEvent(SDL.Event @event)
-    {
-        switch ((SDL.EventType)@event.Type)
-        {
-            // case SDL.EventType.WindowCloseRequested:
-            //     break;
-            case SDL.EventType.WindowPixelSizeChanged:
-            {
-                SDL.GetWindowSizeInPixels(_handle, out int width, out int height);
-                FrameBufferSize = new Vector2D<int>(width, height);
-                Surface?.Resize(FrameBufferSize.As<uint>());
-            }
-                break;
-        }
+    public void Show() => SDL.ShowWindow(Handle);
+    public void Hide() => SDL.HideWindow(Handle);
+    public void Focus() => SDL.RaiseWindow(Handle);
+    public void Maximize() => SDL.MaximizeWindow(Handle);
+    public void Minimize() => SDL.MinimizeWindow(Handle);
 
-        _flags = SDL.GetWindowFlags(_handle);
+    public void Center()
+    {
+        int centered = unchecked((int)SDL.WindowPosCentered());
+        SDL.SetWindowPosition(Handle, centered, centered);
     }
 
-    internal void AttachSurface(IWindowSurface surface)
+    /// <summary>
+    /// Requests that the window close. The framework releases its resources after the main loop exits.
+    /// </summary>
+    public void Close() => _closeRequested = true;
+
+    internal void Destroy()
     {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(NativeWindow));
-
-        if (Surface is not null)
-            throw new InvalidOperationException("The window already has a surface.");
-
-        if (!ReferenceEquals(surface.NativeWindow, this))
-            throw new ArgumentException("The surface belongs to another window.", nameof(surface));
-
-        Surface = surface;
-    }
-
-    public void Show() => SDL.ShowWindow(_handle);
-    public void Hide() => SDL.HideWindow(_handle);
-    public void Focus() => SDL.RaiseWindow(_handle);
-    public void Maximize() => SDL.MaximizeWindow(_handle);
-    public void Minimize() => SDL.MinimizeWindow(_handle);
-    public void Center() => SDL.SetWindowPosition(_handle, unchecked((int)SDL.WindowPosCentered()), unchecked((int)SDL.WindowPosCentered()));
-    public void Close() => Dispose();
-
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-
-        try
-        {
-            Surface?.Dispose();
-            Surface = null;
-        }
-        finally
-        {
-            if (_handle != IntPtr.Zero)
-            {
-                SDL.DestroyWindow(_handle);
-                _handle = IntPtr.Zero;
-            }
-        }
+        if (_handle == 0) return;
+        SDL.DestroyWindow(_handle);
+        _handle = 0;
     }
 }

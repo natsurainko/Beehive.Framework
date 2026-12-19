@@ -112,6 +112,7 @@ public static class PassEmitter
             }
         }
 
+        yield return FieldNode("_initializationStarted", "bool", keywords: "private");
         yield return FieldExpressionNode("_gl", "Silk.NET.OpenGL.GL", expression: "null!", keywords: "private");
 
         foreach (var textureModel in context.Textures)
@@ -241,6 +242,7 @@ public static class PassEmitter
                 "Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, ComputeShaderResourceName)));");
         }
 
+        method.AddLine("_initializationStarted = true;");
         method.AddLine("((IRenderPass)this).OnInitialized(resourceFactory);");
 
         return method;
@@ -528,22 +530,22 @@ public static class PassEmitter
 
         if (context.Model.Type is RenderPassKindModel.Graphics or RenderPassKindModel.Compute)
         {
-            method.AddLine("_program.Dispose();");
+            method.AddLine("_program?.Dispose();");
 
             if (context.Model.Type == RenderPassKindModel.Graphics && context.InputLayout is not null)
-                method.AddLine("_gl.DeleteVertexArray(_vao);");
+                method.AddLine("if (_vao != 0) _gl.DeleteVertexArray(_vao);");
         }
 
         for (var i = 0; i < context.StaticSamplers.Count; i++)
-            method.AddLine($"_sampler{i}.Dispose();");
+            method.AddLine($"_sampler{i}?.Dispose();");
 
         if (context.UsesTextureFramebuffer)
             method.AddLine("_framebuffer?.Dispose();");
 
         foreach (var textureModel in context.Textures)
-            method.AddLine($"{textureModel.Id.ToFieldName()}.Dispose();");
+            method.AddLine($"{textureModel.Id.ToFieldName()}?.Dispose();");
 
-        method.AddLine("((IRenderPass)this).OnDisposed();");
+        method.AddLine("if (_initializationStarted) ((IRenderPass)this).OnDisposed();");
         return method;
     }
 

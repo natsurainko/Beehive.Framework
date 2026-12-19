@@ -2,13 +2,13 @@
 
 namespace Beehive.Framework.Runtime;
 
-public sealed class GameLoop(
+internal sealed class GameLoop(
     GameDispatcher dispatcher,
     IEnumerable<IFixedUpdate> fixedUpdates,
     IEnumerable<IGameUpdate> updates,
     IOptions<GameLoopOptions> options)
 {
-    private readonly IFixedUpdate[]  _fixedUpdates = [.. fixedUpdates];
+    private readonly IFixedUpdate[] _fixedUpdates = [.. fixedUpdates];
     private readonly IGameUpdate[] _updates = [.. updates];
     
     private readonly GameTimer _timer = new();
@@ -25,13 +25,13 @@ public sealed class GameLoop(
     private double _gameTotal = 0;
     private ulong _gameTicks = 0;
 
-    public void Tick(CancellationToken shutdownToken)
+    internal void Tick(CancellationToken shutdownToken)
     {
         if (shutdownToken.IsCancellationRequested) return;
         
         dispatcher.ExecutePending();
         
-        // Do Timer
+        // Clamp only the time used for simulation. Regular updates also receive the original clock sample.
         var clockSample = _timer.Sample();
         var scaledDelta = Math.Min(clockSample.Elapsed, _maxElapsedTime) * _timeScale;
 
@@ -57,7 +57,7 @@ public sealed class GameLoop(
 
             if (stepCount == _maxFixedUpdates && _fixedAccumulator >= _fixedTime)
             {
-                // Discarded multiple complete FixedUpdate cycles
+                // Drop overdue whole steps but carry the fractional remainder into the next iteration.
                 _fixedAccumulator %= _fixedTime;
             }
         }

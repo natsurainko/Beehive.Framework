@@ -61,8 +61,14 @@ public partial class GLRenderPipeline(IWindowSurface windowSurface) : IRenderPip
 
         if (!_initialized) return;
 
-        DisposePasses();
-        DisposeResources();
+        try
+        {
+            DisposePasses();
+        }
+        finally
+        {
+            DisposeResources();
+        }
     }
 
     protected virtual void InitializeResources() { }

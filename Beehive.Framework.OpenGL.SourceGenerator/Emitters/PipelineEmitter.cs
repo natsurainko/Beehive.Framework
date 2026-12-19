@@ -208,7 +208,7 @@ public static class PipelineEmitter
                 case ConstantBufferResourceModel:
                 case StructuredBufferResourceModel:
                 case RWStructuredBufferResourceModel:
-                    method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+                    method.AddLine($"{resourceModel.Id.ToFieldName()}?.Dispose();");
                     break;
             }
         }

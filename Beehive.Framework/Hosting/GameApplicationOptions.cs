@@ -3,15 +3,15 @@
 namespace Beehive.Framework.Hosting;
 
 /// <summary>
-/// 游戏应用的配置项
+/// Configures the game application.
 /// </summary>
 public sealed class GameApplicationOptions
 {
     /// <summary>
-    /// 目标的图形后端，默认值为 <see cref="GraphicsBackend.None"/> 。
+    /// Gets or sets the graphics backend. Defaults to <see cref="GraphicsBackend.None"/>.
     /// </summary>
     /// <remarks>
-    /// 调用方应该总是显示指定此项。
+    /// Select a backend explicitly before running the application.
     /// </remarks>
     public GraphicsBackend GraphicsBackend { get; set; } = GraphicsBackend.None;
 }

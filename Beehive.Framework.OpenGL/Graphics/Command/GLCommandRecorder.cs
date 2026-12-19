@@ -74,6 +74,8 @@ public unsafe struct GLCommandRecorder(
         if (vertexBuffer is not GLVertexBuffer<TVertex> buffer)
             throw new ArgumentException("The vertex buffer was not created by the OpenGL backend.", nameof(vertexBuffer));
 
+        if (offset > (ulong)buffer.Count * buffer.Stride)
+            throw new ArgumentOutOfRangeException(nameof(offset));
         gl.VertexArrayVertexBuffer(vao, 0, buffer.BufferHandle, (nint)offset, vertexLayout.Stride);
     }
 
@@ -83,28 +85,32 @@ public unsafe struct GLCommandRecorder(
         if (indexBuffer is not GLIndexBuffer<TIndex> buffer)
             throw new ArgumentException("The index buffer was not created by the OpenGL backend.", nameof(indexBuffer));
 
-        gl.VertexArrayElementBuffer(vao, buffer.BufferHandle);
+        uint elementSize = (uint)Unsafe.SizeOf<TIndex>();
+        if (offset > (ulong)buffer.Count * elementSize || offset % elementSize != 0)
+            throw new ArgumentOutOfRangeException(nameof(offset));
 
-        _indexBufferOffset = (nint)offset;
-        _indexElementSize = (uint)Unsafe.SizeOf<TIndex>();
         _indexType = typeof(TIndex) == typeof(ushort)
             ? DrawElementsType.UnsignedShort
             : typeof(TIndex) == typeof(uint)
                 ? DrawElementsType.UnsignedInt
                 : throw new NotSupportedException($"Index type '{typeof(TIndex).Name}' is not supported.");
+        _indexBufferOffset = (nint)offset;
+        _indexElementSize = elementSize;
+        gl.VertexArrayElementBuffer(vao, buffer.BufferHandle);
     }
 
     public void DrawInstanced(uint vertexCountPerInstance, uint instanceCount, uint startVertexLocation, uint startInstanceLocation)
-        => gl.DrawArraysInstanced(_primitiveType, (int)startVertexLocation, vertexCountPerInstance, instanceCount);
+        => gl.DrawArraysInstancedBaseInstance(_primitiveType, (int)startVertexLocation, vertexCountPerInstance, instanceCount, startInstanceLocation);
 
     public void DrawIndexedInstanced(uint indexCountPerInstance, uint instanceCount, uint startIndexLocation, int baseVertexLocation, uint startInstanceLocation)
-        => gl.DrawElementsInstancedBaseVertex(
+        => gl.DrawElementsInstancedBaseVertexBaseInstance(
             _primitiveType,
             indexCountPerInstance,
             _indexType,
-            (void*)(_indexBufferOffset + (nint)(startIndexLocation * _indexElementSize)),
+            (void*)(_indexBufferOffset + (nint)startIndexLocation * (nint)_indexElementSize),
             instanceCount,
-            baseVertexLocation);
+            baseVertexLocation,
+            startInstanceLocation);
 
     public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ)
         => gl.DispatchCompute(groupCountX, groupCountY, groupCountZ);

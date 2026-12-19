@@ -5,7 +5,7 @@ namespace Beehive.Framework.Graphics.Command;
 
 public interface ICommandRecorder
 {
-    void ClearColorTarget(uint slot,in Vector4D<float> color);
+    void ClearColorTarget(uint slot, in Vector4D<float> color);
 
     void ClearDepthTarget(uint slot, float depth);
 

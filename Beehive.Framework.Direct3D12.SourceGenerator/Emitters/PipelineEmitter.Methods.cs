@@ -173,7 +173,7 @@ public static partial class PipelineEmitter
         foreach (var resourceModel in context.Model.Resources.Items)
         {
             if (resourceModel is BackBufferResourceModel) continue;
-            method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+            method.AddLine($"{resourceModel.Id.ToFieldName()}?.Dispose();");
         }
 
         return method;

@@ -9,7 +9,7 @@
         <PublishAot>true</PublishAot>
         
         <!-- Selects the backend the demo sources are compiled against: Direct3D12 or OpenGL. -->
-        <DemoBackend Condition="'$(DemoBackend)' == ''">OpenGL</DemoBackend>
+        <DemoBackend Condition="'$(DemoBackend)' == ''">Direct3D12</DemoBackend>
 
         <!-- Keep both backend builds side by side: ...Demo.Direct3D12.exe / ...Demo.OpenGL.exe. -->
         <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>

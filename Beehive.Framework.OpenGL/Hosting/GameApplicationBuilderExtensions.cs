@@ -1,6 +1,6 @@
-﻿using Beehive.Framework.Graphics;
-using Beehive.Framework.Hosting;
-using Beehive.Framework.OpenGL.Graphics;
+﻿using Beehive.Framework.Hosting;
+using Beehive.Framework.OpenGL.Windowing;
+using Beehive.Framework.Windowing.Sdl;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -10,7 +10,7 @@ public static class GameApplicationBuilderExtensions
 {
     public static GameApplicationBuilder AddOpenGLBackend(this GameApplicationBuilder builder)
     {
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IGraphicsBackendProvider, OpenGLBackendProvider>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ISdlWindowSurfaceFactory, GLWindowSurfaceFactory>());
         return builder;
     }
 }

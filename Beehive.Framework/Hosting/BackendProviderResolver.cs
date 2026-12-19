@@ -1,46 +1,39 @@
-﻿using Beehive.Framework.Rendering;
+﻿using Beehive.Framework.Graphics;
+using Beehive.Framework.Rendering;
+using Beehive.Framework.Windowing.Sdl;
 using Microsoft.Extensions.Options;
 
 namespace Beehive.Framework.Hosting;
 
-public sealed class BackendProviderResolver(
-    IEnumerable<IGraphicsBackendProvider> backendProviders,
+internal sealed class BackendProviderResolver(
+    IEnumerable<ISdlWindowSurfaceFactory> surfaceFactories,
     IEnumerable<IRenderPipelineProvider> pipelineProviders,
     IOptions<GameApplicationOptions> options)
 {
-    private readonly GameApplicationOptions _options = options.Value;
-
-    // 仅筛选目标图形后端提供
-    private readonly IGraphicsBackendProvider[] _backendProviders = backendProviders
-        .Where(provider => provider.Backend == options.Value.GraphicsBackend)
-        .ToArray();
-
-    // 仅筛选目标图形后端提供
-    private readonly IRenderPipelineProvider[] _pipelineProviders = pipelineProviders
-        .Where(provider => provider.Backend == options.Value.GraphicsBackend)
-        .ToArray();
+    private readonly GraphicsBackend _targetBackend = options.Value.GraphicsBackend;
     
     /// <summary>
-    /// 返回目标图形后端提供
+    /// Resolves exactly one surface factory and at most one pipeline provider before allocating window resources.
     /// </summary>
-    /// <returns></returns>
-    /// <exception cref="InvalidOperationException">当不满足有且仅有一个目标图形后端时，将抛出该异常</exception>
-    public IGraphicsBackendProvider GetBackendProvider() => _backendProviders.Length switch
+    internal (ISdlWindowSurfaceFactory SurfaceFactory, IRenderPipelineProvider? PipelineProvider) Resolve()
     {
-        0 => throw new InvalidOperationException($"No graphics backend provider is registered for '{_options.GraphicsBackend}'."),
-        > 1 => throw new InvalidOperationException($"Multiple graphics backend providers are registered for '{_options.GraphicsBackend}'."),
-        _ => _backendProviders[0],
-    };
-    
-    /// <summary>
-    /// 返回目标图形后端提供
-    /// </summary>
-    /// <returns></returns>
-    /// <exception cref="InvalidOperationException">当有多个目标图形后端时，将抛出该异常</exception>
-    public IRenderPipelineProvider? GetRenderPipelineProvider() => _pipelineProviders.Length switch
-    {
-        0 => null,
-        > 1 => throw new InvalidOperationException($"Multiple graphics backend providers are registered for '{_options.GraphicsBackend}'."),
-        _ => _pipelineProviders[0]
-    };
+        if (_targetBackend == GraphicsBackend.None)
+            throw new InvalidOperationException("A graphics backend must be selected.");
+
+        var factory = surfaceFactories.Where(f => f.Backend == _targetBackend).ToArray() switch
+        {
+            [] => throw new InvalidOperationException($"No window surface factory is registered for '{_targetBackend}'."),
+            [var match] => match,
+            _ => throw new InvalidOperationException($"Multiple window surface factories are registered for '{_targetBackend}'.")
+        };
+
+        var pipeline = pipelineProviders.Where(p => p.Backend == _targetBackend).ToArray() switch
+        {
+            [] => null,
+            [var match] => match,
+            _ => throw new InvalidOperationException($"Multiple render pipeline providers are registered for '{_targetBackend}'.")
+        };
+
+        return (factory, pipeline);
+    }
 }

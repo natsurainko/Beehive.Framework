@@ -1,149 +1,107 @@
 ﻿using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
+using Beehive.Framework.Windowing.Sdl;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
-using SDL3;
 
 namespace Beehive.Framework.Hosting;
 
 public partial class GameApplication
 {
     private readonly CancellationTokenSource _shutdownSource = new();
-
-    private GameLoop _gameLoop = null!;
-    private NativeWindow? _mainWindow;
+    
+    private bool _runRequested;
+    private bool _hostStarted;
+    
+    private WindowSession? _mainWindow;
+    private GameLoop? _gameLoop;
 
     public IHost Host { get; internal set; } = null!;
 
     public IServiceProvider Services => Host.Services;
 
+    /// <summary>
+    /// Starts the host and runs the game loop until the application exits. Each instance can run only once.
+    /// </summary>
     public void Run(string[]? args = null)
     {
-        _instance = this;
-        SDL.RunMainCallbacks<GameApplication>(args);
+        if (_runRequested) throw new InvalidOperationException("The application has already run.");
+        _runRequested = true;
+
+        using (_shutdownSource)
+        using (Host)
+        {
+            SdlApplicationRunner runner = new(Launch, Iterate, Stop, _shutdownSource.Token);
+            runner.Run(args);
+        }
     }
 
+    /// <summary>
+    /// Requests shutdown. The main thread releases window and graphics resources after the current callback returns.
+    /// </summary>
     public void Shutdown() => _shutdownSource.Cancel();
 
-    private void Launch()
+    private NativeWindow? Launch()
     {
-        ThrowIfFailed(SDL.Init(SDL.InitFlags.Video), "SDL_Init");
-
         Host.StartAsync().GetAwaiter().GetResult();
-
-        var hostAppLifetime = Services.GetRequiredService<IHostApplicationLifetime>();
-        _ = hostAppLifetime.ApplicationStopping.Register(Shutdown);
+        _hostStarted = true;
         
-        WindowSurfaceOptions surfaceOptions = Services.GetRequiredService<IOptions<WindowSurfaceOptions>>().Value;
-        IGraphicsBackendProvider backendProvider = Services
-            .GetRequiredService<BackendProviderResolver>()
-            .GetBackendProvider();
+        var lifetime = Services.GetRequiredService<IHostApplicationLifetime>();
+        lifetime.ApplicationStopping.Register(Shutdown);
+        
+        if (_shutdownSource.IsCancellationRequested) return null;
 
-        _mainWindow = CreateMainWindow(surfaceOptions.NativeWindowOptions, backendProvider);
-        Services.GetService<GameWindow>()?.Initialize(_mainWindow);
+        // Own the session outside DI so we can destroy the window before SDL quits and the host disposes the graphics device.
+        _mainWindow = ActivatorUtilities.CreateInstance<WindowSession>(Services);
+        if (_shutdownSource.IsCancellationRequested || _mainWindow.Window.IsCloseRequested)
+            return _mainWindow.Window;
 
         _gameLoop = Services.GetRequiredService<GameLoop>();
         _gameLoop.Start();
-
+        
         OnLaunched();
-    }
-
-    private static NativeWindow CreateMainWindow(WindowOptions options, IGraphicsBackendProvider backendProvider)
-    {
-        backendProvider.ConfigureNativeWindow(ref options.WindowFlags);
-
-        IntPtr handle = SDL.CreateWindow(options.Title, options.Size.X, options.Size.Y, options.WindowFlags);
-        if (handle == IntPtr.Zero)
-            throw new InvalidOperationException($"SDL_CreateWindow failed: {SDL.GetError()}");
-
-        NativeWindow window = new(handle);
-        IWindowSurface surface = backendProvider.CreateWindowSurface(window);
-        window.AttachSurface(surface);
         
-        return window;
+        return _mainWindow.Window;
     }
 
-    private static void ThrowIfFailed(bool result, string operation)
+    private void Iterate()
     {
-        if (!result)
-            throw new InvalidOperationException($"{operation} failed: {SDL.GetError()}");
-    }
-
-    protected virtual void OnLaunched() { }
-
-    protected virtual void OnShuttingDown() { }
-}
-
-public partial class GameApplication : SDL.IMainCallbacks<GameApplication>
-{
-    private static GameApplication? _instance;
-
-    public static SDL.AppResult AppInit(out GameApplication? app, string[] args)
-    {
-        if (_instance == null)
-        {
-            app = null;
-            return SDL.AppResult.Failure;
-        }
-
-        app = _instance;
-        app.Launch();
-
-        return app._shutdownSource.IsCancellationRequested
-            ? SDL.AppResult.Success
-            : SDL.AppResult.Continue;
-    }
-
-    public SDL.AppResult AppIterate()
-    {
-        if (_shutdownSource.IsCancellationRequested)
-            return SDL.AppResult.Success;
-
-        _gameLoop.Tick(_shutdownSource.Token);
-
-        if (_shutdownSource.IsCancellationRequested)
-            return SDL.AppResult.Success;
-
-        if (_mainWindow is { IsHidden: false, IsMinimized: false })
-            _mainWindow.Surface!.Render();
+        _mainWindow!.SynchronizeWindowState();
+        _gameLoop!.Tick(_shutdownSource.Token);
         
-        _mainWindow!.Surface!.Present();
-
-        return SDL.AppResult.Continue;
+        if (_shutdownSource.IsCancellationRequested) return;
+        
+        _mainWindow.DrawFrame();
     }
 
-    public SDL.AppResult AppEvent(ref SDL.Event @event)
+    private void Stop()
     {
-        if ((SDL.EventType)@event.Type == SDL.EventType.Quit)
-            return SDL.AppResult.Success;
-
-        if (@event.Type is >= (uint)SDL.EventType.WindowFirst and <= (uint)SDL.EventType.WindowLast &&
-            _mainWindow is not null &&
-            @event.Window.WindowID == _mainWindow.WindowId)
-        {
-            _mainWindow.DoEvent(@event);
-        }
-
-        return SDL.AppResult.Continue;
-    }
-
-    public void AppQuit(SDL.AppResult result)
-    {
+        using var window = _mainWindow;
+        _mainWindow = null;
         try
         {
-            _mainWindow?.Dispose();
-            _mainWindow = null;
+            if (_gameLoop is not null)
+                OnShuttingDown();
         }
         finally
         {
-            SDL.Quit();
-
-            Host.StopAsync().GetAwaiter().GetResult();
-            Host.Dispose();
-            _shutdownSource.Dispose();
-
-            OnShuttingDown();
+            _gameLoop?.Stop();
+            
+            if (_hostStarted)
+                Host.StopAsync().GetAwaiter().GetResult();
         }
     }
+}
+
+public partial class GameApplication
+{
+    /// <summary>
+    /// Called after the window and game loop are ready, before the first update.
+    /// </summary>
+    protected virtual void OnLaunched() { }
+
+    /// <summary>
+    /// Called before the host stops, while the window and its graphics resources are still available.
+    /// </summary>
+    protected virtual void OnShuttingDown() { }
 }

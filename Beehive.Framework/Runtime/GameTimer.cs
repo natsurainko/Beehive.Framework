@@ -2,9 +2,9 @@
 
 namespace Beehive.Framework.Runtime;
 
-public readonly record struct ClockSample(double Elapsed, double Total);
+internal readonly record struct ClockSample(double Elapsed, double Total);
 
-public class GameTimer
+internal sealed class GameTimer
 {
     private long _startTimestamp;
     private long _previousTimestamp;
