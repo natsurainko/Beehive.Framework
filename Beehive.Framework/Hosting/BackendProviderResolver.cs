@@ -1,21 +1,18 @@
 ﻿using Beehive.Framework.Graphics;
 using Beehive.Framework.Rendering;
-using Beehive.Framework.Windowing.Sdl;
+using Beehive.Framework.Windowing;
 using Microsoft.Extensions.Options;
 
 namespace Beehive.Framework.Hosting;
 
 internal sealed class BackendProviderResolver(
-    IEnumerable<ISdlWindowSurfaceFactory> surfaceFactories,
+    IEnumerable<IWindowFactory> surfaceFactories,
     IEnumerable<IRenderPipelineProvider> pipelineProviders,
     IOptions<GameApplicationOptions> options)
 {
     private readonly GraphicsBackend _targetBackend = options.Value.GraphicsBackend;
     
-    /// <summary>
-    /// Resolves exactly one surface factory and at most one pipeline provider before allocating window resources.
-    /// </summary>
-    internal (ISdlWindowSurfaceFactory SurfaceFactory, IRenderPipelineProvider? PipelineProvider) Resolve()
+    internal (IWindowFactory WindowFactory, IRenderPipelineProvider? PipelineProvider) Resolve()
     {
         if (_targetBackend == GraphicsBackend.None)
             throw new InvalidOperationException("A graphics backend must be selected.");

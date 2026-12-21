@@ -428,7 +428,7 @@ public static class PipelineEmitter
     {
         return ClassNode("GLExtensions", keywords: ["public", "static"])
             .AddNode(
-                MethodNode("GameApplicationBuilder AddOpenGLGeneratedPipeline(this GameApplicationBuilder builder)",
+                MethodNode("GameApplicationBuilder<T> AddOpenGLGeneratedPipeline<T>(this GameApplicationBuilder<T> builder) where T : GameApplication",
                         keywords: ["public", "static"])
                     .AddLines(
                         $"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {model.Class.GetQualifiedTypeName()}.GLProvider>());",

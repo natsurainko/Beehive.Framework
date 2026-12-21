@@ -1,4 +1,5 @@
 ﻿using Beehive.Framework.Graphics;
+using Beehive.Framework.Windowing;
 
 namespace Beehive.Framework.Hosting;
 
@@ -14,4 +15,9 @@ public sealed class GameApplicationOptions
     /// Select a backend explicitly before running the application.
     /// </remarks>
     public GraphicsBackend GraphicsBackend { get; set; } = GraphicsBackend.None;
+    
+    /// <summary>
+    /// 
+    /// </summary>
+    public WindowOptions GameWindowOptions { get; set; } = WindowOptions.Default;
 }

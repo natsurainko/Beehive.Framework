@@ -1,49 +1,60 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Diagnostics.Metrics;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using GameLoopOptionsValidator = Beehive.Framework.Runtime.GameLoopOptionsValidator;
 
 namespace Beehive.Framework.Hosting;
 
-public class GameApplicationBuilder : IHostApplicationBuilder
-{
-    private readonly HostApplicationBuilder _builder;
+// We don't use IHostApplicationBuilder to implement this type,
+// because GameApplication really isn't a good fit for the IHost start/stop/run model:
+// GameApplication strictly requires running its main loop blocking on the main thread, especially on macOS.
+// And IHost just never quite fits that requirement,
+// so we went with a ServiceCollection implementation instead and implemented our own GameApplication.Run method.
 
-    public GameApplicationBuilder(string[]? args = null)
+public class GameApplicationBuilder<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TApplication> 
+    where TApplication : GameApplication
+{
+    public ServiceCollection Services { get; } = new();
+    
+    public GameApplicationBuilder()
     {
-        _builder = new HostApplicationBuilder(args);
+        // Construct TApplication through DI, so user-side code can use constructor dependency injection
+        Services.AddSingleton<TApplication>();
         
         Services.AddOptions<GameApplicationOptions>();
-        Services.AddOptions<GameWindowOptions>();
         Services.AddSingleton<BackendProviderResolver>();
 
         Services.AddSingleton<IValidateOptions<GameLoopOptions>, GameLoopOptionsValidator>();
         Services.AddOptions<GameLoopOptions>().ValidateOnStart();
         Services.AddSingleton<GameLoop>();
         Services.AddSingleton<GameDispatcher>();
+        
+        Services.AddLogging(builder => builder.AddConsole());
     }
 
-    public IDictionary<object, object> Properties => (_builder as IHostApplicationBuilder).Properties;
-    public IConfigurationManager Configuration => _builder.Configuration;
-    public IHostEnvironment Environment => _builder.Environment;
-    public ILoggingBuilder Logging => _builder.Logging;
-    public IMetricsBuilder Metrics => _builder.Metrics;
-    public IServiceCollection Services => _builder.Services;
-    
-    public void ConfigureContainer<TContainerBuilder>(IServiceProviderFactory<TContainerBuilder> factory, Action<TContainerBuilder>? configure = null)
-        where TContainerBuilder : notnull => _builder.ConfigureContainer(factory, configure);
+    public TApplication Build()
+    {
+        ServiceProvider provider = Services.BuildServiceProvider();
+        TApplication app = provider.GetRequiredService<TApplication>();
+        app._internalServices = provider;
+        return app;
+    }
 
-    /// <summary>
-    /// Registers a component for regular updates using the same singleton available through its concrete type.
-    /// </summary>
-    public GameApplicationBuilder AddGameUpdateComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TComponent>()
+    public GameApplicationBuilder<TApplication> ConfigureWindow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWindow>()
+        where TWindow : GameWindow
+    {
+        if (Services.Any(d => d.ServiceType == typeof(GameWindow)))
+            throw new InvalidOperationException("The primary game window has already been configured.");
+        
+        Services.AddSingleton<TWindow>();
+        Services.AddSingleton<GameWindow, TWindow>(p => p.GetRequiredService<TWindow>());
+        return this;
+    }
+
+    public GameApplicationBuilder<TApplication> AddGameUpdateComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TComponent>()
         where TComponent : class, IGameUpdate
     {
         Services.TryAddSingleton<TComponent>();
@@ -51,38 +62,11 @@ public class GameApplicationBuilder : IHostApplicationBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a component for fixed updates, reusing its singleton if it also receives regular updates.
-    /// </summary>
-    public GameApplicationBuilder AddFixedUpdateComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TComponent>()
+    public GameApplicationBuilder<TApplication> AddFixedUpdateComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TComponent>()
         where TComponent : class, IFixedUpdate
     {
         Services.TryAddSingleton<TComponent>();
         Services.TryAddEnumerable(ServiceDescriptor.Singleton<IFixedUpdate, TComponent>(p => p.GetRequiredService<TComponent>()));
         return this;
-    }
-
-    /// <summary>
-    /// Registers the primary window as a singleton accessible by its concrete type and as <see cref="GameWindow"/>.
-    /// </summary>
-    public GameApplicationBuilder ConfigureWindow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWindow>()
-        where TWindow : GameWindow
-    {
-        if (Services.Any(descriptor => descriptor.ServiceType == typeof(GameWindow)))
-            throw new InvalidOperationException("The primary game window has already been configured.");
-        
-        Services.AddSingleton<TWindow>();
-        Services.AddSingleton<GameWindow, TWindow>(p => p.GetRequiredService<TWindow>());
-        return this;
-    }
-    
-    /// <summary>
-    /// Builds the application and its host without starting the game loop.
-    /// </summary>
-    public TApplication Build<TApplication>() where TApplication : GameApplication, new()
-    {
-        TApplication gameApplication = new();
-        gameApplication.Host = _builder.Build();
-        return gameApplication;
     }
 }

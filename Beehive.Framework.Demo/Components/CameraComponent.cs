@@ -22,7 +22,7 @@ public sealed class CameraComponent(MainWindow window) : IGameUpdate
 
     public void Update(in GameUpdateTime gameUpdateTime)
     {
-        var frameSize = window.FrameSize;
+        var frameSize = window.Surface.FrameSize;
         float aspectRatio = frameSize.Y > 0 ? (float)frameSize.X / frameSize.Y : 1f;
 
         View = Matrix4x4.CreateLookAt(Position, Vector3.Zero, Vector3.UnitY);

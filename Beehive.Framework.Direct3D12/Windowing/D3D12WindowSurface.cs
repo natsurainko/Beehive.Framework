@@ -18,7 +18,7 @@ public sealed class D3D12WindowSurface : IWindowSurface
         set => SwapChain.VSync = value;
     }
 
-    internal D3D12WindowSurface(D3D12GraphicsDevice device, nint hwnd, Vector2D<uint> frameSize, bool vsync)
+    internal D3D12WindowSurface(D3D12GraphicsDevice device, nint hwnd, Vector2D<uint> frameSize)
     {
         SwapChain = device.CreateSwapChain
         (
@@ -42,7 +42,7 @@ public sealed class D3D12WindowSurface : IWindowSurface
 
         try
         {
-            VSync = vsync;
+            VSync = true;
             SwapChain.WaitForFrameLatency();
             SwapChain.WaitForFrameFence();
         }
@@ -53,7 +53,7 @@ public sealed class D3D12WindowSurface : IWindowSurface
         }
     }
 
-    public void Resize(Vector2D<uint> frameSize) => SwapChain.Resize(frameSize.X, frameSize.Y);
+    public void Resize(uint width, uint height) => SwapChain.Resize(width, height);
 
     public void Present()
     {

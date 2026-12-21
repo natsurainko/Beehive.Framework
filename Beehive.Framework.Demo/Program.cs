@@ -3,7 +3,6 @@ using Beehive.Framework.Demo.Components;
 using Beehive.Framework.Demo.Rendering;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Hosting;
-using Beehive.Framework.Windowing;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using Silk.NET.Maths;
@@ -15,11 +14,11 @@ using Beehive.Framework.Direct3D12.Hosting;
 using Beehive.Framework.OpenGL.Hosting;
 #endif
 
-GameApplicationBuilder builder = new();
+GameApplicationBuilder<DemoGameApplication> builder = new();
 builder.ConfigureWindow<MainWindow>();
-builder.Services.Configure<GameWindowOptions>(o =>
+builder.Services.Configure<GameApplicationOptions>(o =>
 {
-    o.Window = o.Window with
+    o.GameWindowOptions = o.GameWindowOptions with
     {
         Size = new Vector2D<int>(800, 600),
         Title = "Beehive Framework Demo"
@@ -50,5 +49,6 @@ builder.AddOpenGLGeneratedPipeline();
 builder.Services.Configure<GameApplicationOptions>(o => o.GraphicsBackend = GraphicsBackend.OpenGL);
 #endif
 
-builder.Build<DemoGameApplication>()
-    .Run(args);
+builder
+    .Build()
+    .Run();

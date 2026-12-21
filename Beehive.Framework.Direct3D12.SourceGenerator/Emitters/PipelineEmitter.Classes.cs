@@ -25,7 +25,7 @@ public static partial class PipelineEmitter
     {
         return ClassNode("D3D12Extensions", keywords: ["public", "static"])
             .AddNode(
-                MethodNode("GameApplicationBuilder AddDirect3D12GeneratedPipeline(this GameApplicationBuilder builder)",
+                MethodNode("GameApplicationBuilder<T> AddDirect3D12GeneratedPipeline<T>(this GameApplicationBuilder<T> builder) where T : GameApplication",
                         keywords: ["public", "static"])
                     .AddLines(
                         $"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {GetPipelineProviderType(model)}>());",

@@ -1,5 +1,5 @@
-﻿using Beehive.Framework.Windowing;
-using Beehive.Framework.Windowing.Sdl;
+﻿using Beehive.Framework.Helpers;
+using Beehive.Framework.Windowing;
 using SDL3;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -33,18 +33,21 @@ public sealed class GLWindowSurface : IWindowSurface
         }
     }
 
-    internal GLWindowSurface(SdlSurfaceCreateInfo createInfo)
+    internal GLWindowSurface(IntPtr sdlWindowHandle)
     {
-        _windowHandle = createInfo.WindowHandle;
-        FrameSize = createInfo.FrameSize;
+        _windowHandle = sdlWindowHandle;
+        
+        SdlHelper.ThrowIfFailed(SDL.GetWindowSizeInPixels(sdlWindowHandle, out var w, out var h));
+        FrameSize = new Vector2D<int>(w,  h).As<uint>();
+        
         _context = SDL.GLCreateContext(_windowHandle);
-        if (_context == 0)
+        if (_context == IntPtr.Zero)
             throw new InvalidOperationException($"SDL_GL_CreateContext failed: {SDL.GetError()}");
 
         try
         {
             SdlHelper.ThrowIfFailed(SDL.GLMakeCurrent(_windowHandle, _context));
-            VSync = createInfo.VSync;
+            VSync = true;
 
             GL = GL.GetApi(SDL.GLGetProcAddress);
             GL.Disable(EnableCap.DepthTest);
@@ -70,7 +73,7 @@ public sealed class GLWindowSurface : IWindowSurface
             throw new InvalidOperationException("VSync requires the window's OpenGL context on the main thread.");
     }
 
-    public void Resize(Vector2D<uint> frameSize) => FrameSize = frameSize;
+    public void Resize(uint width, uint height) => FrameSize = new Vector2D<uint>(width, height);
 
     public void Present() => SdlHelper.ThrowIfFailed(SDL.GLSwapWindow(_windowHandle));
 

@@ -1,107 +1,165 @@
-﻿using Beehive.Framework.Runtime;
+﻿using Beehive.Framework.Helpers;
+using Beehive.Framework.Rendering;
+using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
-using Beehive.Framework.Windowing.Sdl;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SDL3;
 
 namespace Beehive.Framework.Hosting;
 
 public partial class GameApplication
 {
-    private readonly CancellationTokenSource _shutdownSource = new();
+    // Set by GameApplicationBuilder during build; for internal framework use
+    internal ServiceProvider _internalServices = null!;
     
-    private bool _runRequested;
-    private bool _hostStarted;
+    // Use the volatile keyword to keep multithreaded reads/writes safe while keeping overhead low
+    private volatile int _requestShutdown = 0;
+    private ILogger<GameApplication>? _logger;
     
-    private WindowSession? _mainWindow;
-    private GameLoop? _gameLoop;
-
-    public IHost Host { get; internal set; } = null!;
-
-    public IServiceProvider Services => Host.Services;
-
-    /// <summary>
-    /// Starts the host and runs the game loop until the application exits. Each instance can run only once.
-    /// </summary>
-    public void Run(string[]? args = null)
+    public void Run()
     {
-        if (_runRequested) throw new InvalidOperationException("The application has already run.");
-        _runRequested = true;
-
-        using (_shutdownSource)
-        using (Host)
+        using (_internalServices)
         {
-            SdlApplicationRunner runner = new(Launch, Iterate, Stop, _shutdownSource.Token);
-            runner.Run(args);
+            _logger = _internalServices.GetService<ILogger<GameApplication>>();
+            GameLoop loop = _internalServices.GetRequiredService<GameLoop>();
+            
+            InternalLaunch(loop, out var window, out var surface, out var pipeline);
+            RunMainLoop(loop, window, surface, pipeline);
+            InternalShutdown(loop, window, surface, pipeline);
         }
+        
+        LogExited();
     }
 
     /// <summary>
-    /// Requests shutdown. The main thread releases window and graphics resources after the current callback returns.
+    /// Requests shutdown of the application. This method is guaranteed to be thread-safe.
     /// </summary>
-    public void Shutdown() => _shutdownSource.Cancel();
-
-    private NativeWindow? Launch()
+    public void Shutdown()
     {
-        Host.StartAsync().GetAwaiter().GetResult();
-        _hostStarted = true;
-        
-        var lifetime = Services.GetRequiredService<IHostApplicationLifetime>();
-        lifetime.ApplicationStopping.Register(Shutdown);
-        
-        if (_shutdownSource.IsCancellationRequested) return null;
+        // The volatile keyword guarantees this write is safe
+        _requestShutdown = 1;
+    }
 
-        // Own the session outside DI so we can destroy the window before SDL quits and the host disposes the graphics device.
-        _mainWindow = ActivatorUtilities.CreateInstance<WindowSession>(Services);
-        if (_shutdownSource.IsCancellationRequested || _mainWindow.Window.IsCloseRequested)
-            return _mainWindow.Window;
+    private void RunMainLoop(GameLoop gameLoop, NativeWindow nativeWindow, IWindowSurface surface, IRenderPipeline? pipeline)
+    {
+        // Our framework currently targets desktop platforms,
+        // so we chose to stick with the traditional loop approach here
+        // rather than SDL3's main-callback mode
+        // ( SDL3's main-callback mode is in fact still implemented as a loop on desktop platforms ),
+        // which reduces P/Invoke calls on one hand
+        // and simplifies lifecycle management on the other.
 
-        _gameLoop = Services.GetRequiredService<GameLoop>();
-        _gameLoop.Start();
+        while (_requestShutdown == 0)
+        {
+            gameLoop.BeginTick();
+
+            while (SDL.PollEvent(out var sdlEvent))
+            {
+                SDL.EventType eventType = (SDL.EventType)sdlEvent.Type;
+
+                switch (eventType)
+                {
+                    case SDL.EventType.Quit:
+                        Shutdown();
+                        break;
+                    
+                    // Note that the framework currently only supports a single main window
+                    case SDL.EventType.WindowPixelSizeChanged when
+                        sdlEvent.Window.WindowID == nativeWindow.WindowId:
+                    {
+                        uint width = (uint)sdlEvent.Window.Data1;
+                        uint height = (uint)sdlEvent.Window.Data2;
+                        
+                        surface.Resize(width, height);
+                        pipeline?.Resize(width, height);
+                    }
+                        break;
+                }
+            }
+            
+            // Run the game loop and update the game tick
+            GameUpdateTime updateTime = gameLoop.Tick();
+
+            // If the window is minimized, skip rendering and presenting this frame
+            if (!nativeWindow.IsMinimized)
+            {
+                pipeline?.Execute();
+                surface.Present();
+            }
+            else
+            {
+                // When not rendering, wait out the rest of the current budget
+                // to avoid busy-spinning and pegging the CPU while the window is minimized
+                gameLoop.WaitForNextTick();
+            }
+        }
+    }
+
+    private void InternalLaunch(GameLoop gameLoop, out NativeWindow window, out IWindowSurface surface, out IRenderPipeline? pipeline)
+    {
+        // Initialize the SDL video subsystem
+        SdlHelper.ThrowIfFailed(SDL.Init(SDL.InitFlags.Video));
+
+        WindowOptions options = _internalServices
+            .GetRequiredService<IOptions<GameApplicationOptions>>()
+            .Value.GameWindowOptions;
         
+        (IWindowFactory windowFactory, IRenderPipelineProvider? pipelineProvider) = _internalServices
+            .GetRequiredService<BackendProviderResolver>()
+            .Resolve();
+
+        window = windowFactory.CreateWindow(options);
+        surface = windowFactory.CreateSurface(window.Handle);
+        
+        // Initialize the user's window type (if any)
+        _internalServices
+            .GetService<GameWindow>()?
+            .Initialize(window, surface);
+        
+        // Initialize the user's render pipeline (if any)
+        pipeline = pipelineProvider?.CreateRenderPipeline(surface);
+        pipeline?.Initialize();
+
+        LogInternalLaunched();
         OnLaunched();
         
-        return _mainWindow.Window;
+        // Start timing only after OnLaunched, so user code doesn't slow down the game's very first moment
+        gameLoop.Start();
     }
-
-    private void Iterate()
+    
+    private void InternalShutdown(GameLoop gameLoop, NativeWindow window, IWindowSurface surface, IRenderPipeline? pipeline)
     {
-        _mainWindow!.SynchronizeWindowState();
-        _gameLoop!.Tick(_shutdownSource.Token);
+        // Stop the game loop first, then clean up resources
+        gameLoop.Stop();
         
-        if (_shutdownSource.IsCancellationRequested) return;
+        LogInternalShuttingdown();
+        OnShuttingDown();
         
-        _mainWindow.DrawFrame();
-    }
-
-    private void Stop()
-    {
-        using var window = _mainWindow;
-        _mainWindow = null;
-        try
-        {
-            if (_gameLoop is not null)
-                OnShuttingDown();
-        }
-        finally
-        {
-            _gameLoop?.Stop();
-            
-            if (_hostStarted)
-                Host.StopAsync().GetAwaiter().GetResult();
-        }
+        pipeline?.Dispose();
+        surface.Dispose();
+        window.Destroy();
+        
+        SDL.Quit();
     }
 }
 
 public partial class GameApplication
 {
-    /// <summary>
-    /// Called after the window and game loop are ready, before the first update.
-    /// </summary>
     protected virtual void OnLaunched() { }
 
-    /// <summary>
-    /// Called before the host stops, while the window and its graphics resources are still available.
-    /// </summary>
     protected virtual void OnShuttingDown() { }
+}
+
+public partial class GameApplication
+{
+    [LoggerMessage(Level = LogLevel.Information, Message = "GameApplication Launched.")]
+    private partial void LogInternalLaunched();
+    
+    [LoggerMessage(Level = LogLevel.Information, Message = "GameApplication Shutting down.")]
+    private partial void LogInternalShuttingdown();
+    
+    [LoggerMessage(Level = LogLevel.Information, Message = "GameApplication Exited.")]
+    private partial void LogExited();
 }
