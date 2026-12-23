@@ -2,7 +2,7 @@
 using System.Runtime.InteropServices;
 using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Graphics.Descriptor;
-using Beehive.Framework.Rendering.Buffers;
+using Beehive.Framework.Graphics.Buffers;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
 

@@ -45,6 +45,7 @@ public static class PassEmitter
                 "Beehive.Framework.Content",
                 "Beehive.Framework.Graphics",
                 "Beehive.Framework.OpenGL.Graphics",
+                "Beehive.Framework.OpenGL.Windowing",
                 "Beehive.Framework.OpenGL.Graphics.Command",
                 "Beehive.Framework.OpenGL.Rendering.Buffers",
                 "Beehive.Framework.Rendering",
@@ -111,6 +112,7 @@ public static class PassEmitter
             }
         }
 
+        yield return FieldNode("_initializationStarted", "bool", keywords: "private");
         yield return FieldExpressionNode("_gl", "Silk.NET.OpenGL.GL", expression: "null!", keywords: "private");
 
         foreach (var textureModel in context.Textures)
@@ -166,7 +168,7 @@ public static class PassEmitter
     private static BlockGenerationNode InitializePassMethod(PassEmitterContext context)
     {
         var method = MethodNode(
-            "void InitializePass(GLGraphicsDevice graphicsDevice, GLGraphicsResourceFactory resourceFactory, Vector2D<uint> frameSize)",
+            "void InitializePass(GLWindowSurface windowSurface, GLGraphicsResourceFactory resourceFactory, Vector2D<uint> frameSize)",
             "public");
 
         // OpenGL cannot combine the default framebuffer with texture attachments.
@@ -179,7 +181,7 @@ public static class PassEmitter
             return method;
         }
 
-        method.AddLine("_gl = graphicsDevice.GetGL();");
+        method.AddLine("_gl = windowSurface.GL;");
 
         foreach (var textureModel in context.Textures)
         {
@@ -214,9 +216,15 @@ public static class PassEmitter
                 $"Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, {vertexShader.Stage}ShaderResourceName)), " +
                 $"Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, {pixelShader.Stage}ShaderResourceName)));");
 
-            method.AddLine(context.Model.InputLayout is null
-                ? "_vao = graphicsDevice.EmptyVertexArray;"
-                : "_vao = _gl.CreateVertexArray();");
+            if (context.InputLayout is null)
+            {
+                method.AddLine("_vao = windowSurface.EmptyVertexArray;");
+            }
+            else
+            {
+                method.AddLine("_vao = _gl.CreateVertexArray();");
+                method.AddLine("_vertexLayout.ConfigureVertexArray(_gl, _vao);");
+            }
         }
         else if (context.Model.Type == RenderPassKindModel.Compute)
         {
@@ -234,6 +242,7 @@ public static class PassEmitter
                 "Encoding.UTF8.GetString(ShaderResources.ReadFromAssembly(GetType().Assembly, ComputeShaderResourceName)));");
         }
 
+        method.AddLine("_initializationStarted = true;");
         method.AddLine("((IRenderPass)this).OnInitialized(resourceFactory);");
 
         return method;
@@ -521,22 +530,22 @@ public static class PassEmitter
 
         if (context.Model.Type is RenderPassKindModel.Graphics or RenderPassKindModel.Compute)
         {
-            method.AddLine("_program.Dispose();");
+            method.AddLine("_program?.Dispose();");
 
-            if (context.Model.Type == RenderPassKindModel.Graphics && context.Model.InputLayout is not null)
-                method.AddLine("_gl.DeleteVertexArray(_vao);");
+            if (context.Model.Type == RenderPassKindModel.Graphics && context.InputLayout is not null)
+                method.AddLine("if (_vao != 0) _gl.DeleteVertexArray(_vao);");
         }
 
         for (var i = 0; i < context.StaticSamplers.Count; i++)
-            method.AddLine($"_sampler{i}.Dispose();");
+            method.AddLine($"_sampler{i}?.Dispose();");
 
         if (context.UsesTextureFramebuffer)
             method.AddLine("_framebuffer?.Dispose();");
 
         foreach (var textureModel in context.Textures)
-            method.AddLine($"{textureModel.Id.ToFieldName()}.Dispose();");
+            method.AddLine($"{textureModel.Id.ToFieldName()}?.Dispose();");
 
-        method.AddLine("((IRenderPass)this).OnDisposed();");
+        method.AddLine("if (_initializationStarted) ((IRenderPass)this).OnDisposed();");
         return method;
     }
 

@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Beehive.Framework.Rendering.Buffers;
+using Beehive.Framework.Graphics.Buffers;
 using Silk.NET.OpenGL;
 
 namespace Beehive.Framework.OpenGL.Rendering.Buffers;

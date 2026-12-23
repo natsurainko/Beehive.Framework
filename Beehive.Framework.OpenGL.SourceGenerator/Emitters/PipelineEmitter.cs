@@ -25,8 +25,8 @@ public static class PipelineEmitter
         return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
                     ClassNode(
-                        "GL(IGraphicsSurface graphicsSurface, IRenderer renderer, IServiceProvider serviceProvider)" +
-                        " : GLRenderPipeline(graphicsSurface, renderer)",
+                        "GL(IWindowSurface windowSurface, IServiceProvider serviceProvider)" +
+                        " : GLRenderPipeline(windowSurface)",
                         keywords: ["public", "sealed"])
                         .AddNodes(Fields(emitterContext))
                         .AddSpanLine()
@@ -42,11 +42,11 @@ public static class PipelineEmitter
                 "System",
                 "Beehive.Framework.Graphics",
                 "Beehive.Framework.Hosting",
+                "Beehive.Framework.Windowing",
                 "Beehive.Framework.OpenGL.Graphics",
                 "Beehive.Framework.OpenGL.Rendering",
                 "Beehive.Framework.OpenGL.Rendering.Buffers",
                 "Beehive.Framework.Rendering",
-                "Beehive.Framework.Runtime",
                 "Microsoft.Extensions.DependencyInjection",
                 "Microsoft.Extensions.DependencyInjection.Extensions",
                 "Silk.NET.Maths"
@@ -56,6 +56,12 @@ public static class PipelineEmitter
     private static IEnumerable<IGenerationNode> Fields(PipelineEmitterContext context)
     {
         if (!context.ShouldGenerateMembers) yield break;
+
+        string userPipelineType = context.Class.GetQualifiedName();
+        yield return FieldExpressionNode("_userPipeline", userPipelineType,
+            expression: $"ActivatorUtilities.CreateInstance<{userPipelineType}>(serviceProvider)",
+            keywords: ["private", "readonly"]);
+        yield return SpanLineNode();
 
         foreach (var node in context.SortedNodes)
         {
@@ -108,7 +114,6 @@ public static class PipelineEmitter
         yield return SpanLineNode();
         yield return InitializePassesMethod(context);
         yield return SpanLineNode();
-        yield return UpdatePassesMethod(context);
         yield return SpanLineNode();
         yield return ExecutePassesMethod(context);
         yield return SpanLineNode();
@@ -136,10 +141,12 @@ public static class PipelineEmitter
 
                 case ConstantBufferResourceModel:
                     method.AddLine($"{resourceModel.Id.ToFieldName()} = new(_gl);");
+                    method.AddLine($"_userPipeline.{resourceModel.Id} = {resourceModel.Id.ToFieldName()};");
                     break;
 
                 case StructuredBufferResourceModel structuredBufferModel:
                     method.AddLine($"{resourceModel.Id.ToFieldName()} = new(_gl, {structuredBufferModel.Count});");
+                    method.AddLine($"_userPipeline.{resourceModel.Id} = {resourceModel.Id.ToFieldName()};");
                     break;
 
                 case RWStructuredBufferResourceModel rwStructuredBufferModel:
@@ -172,7 +179,9 @@ public static class PipelineEmitter
     private static BlockGenerationNode UploadResourcesMethod(PipelineEmitterContext context)
     {
         var method = MethodNode("void UploadResources()", "protected", "override");
-
+        method.AddLine("_userPipeline.OnBeforeUpload();");
+        method.AddNode(SpanLineNode());
+        
         foreach (var resourceModel in context.Model.Resources.Items)
         {
             switch (resourceModel)
@@ -199,7 +208,7 @@ public static class PipelineEmitter
                 case ConstantBufferResourceModel:
                 case StructuredBufferResourceModel:
                 case RWStructuredBufferResourceModel:
-                    method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+                    method.AddLine($"{resourceModel.Id.ToFieldName()}?.Dispose();");
                     break;
             }
         }
@@ -211,7 +220,7 @@ public static class PipelineEmitter
     {
         var method = MethodNode("void InitializePasses(GLGraphicsResourceFactory resourceFactory)", "protected", "override");
 
-        method.AddLine("var frameSize = _graphicsSurface.FrameSize;");
+        method.AddLine("var frameSize = _windowSurface.FrameSize;");
         method.AddNode(EmptyLineNode());
 
         int passIndex = 0;
@@ -221,21 +230,7 @@ public static class PipelineEmitter
                 method.AddNode(EmptyLineNode());
 
             method.AddLines(BuildPassBindingLines(context, node));
-            method.AddLine($"{node.Id.ToFieldName()}.InitializePass(_graphicsDevice, resourceFactory, frameSize);");
-        }
-
-        return method;
-    }
-
-    private static BlockGenerationNode UpdatePassesMethod(PipelineEmitterContext context)
-    {
-        var method = MethodNode("void UpdatePasses(in GameUpdateTime gameUpdateTime)", "protected", "override");
-
-        foreach (var node in context.UpdatableNodes)
-        {
-            method.AddLine(context.CanCallUpdateDirectly(node.Id)
-                ? $"{node.Id.ToFieldName()}.Update(in gameUpdateTime);"
-                : $"((IGameUpdate){node.Id.ToFieldName()}).Update(in gameUpdateTime);");
+            method.AddLine($"{node.Id.ToFieldName()}.InitializePass(_windowSurface, resourceFactory, frameSize);");
         }
 
         return method;
@@ -244,7 +239,9 @@ public static class PipelineEmitter
     private static BlockGenerationNode ExecutePassesMethod(PipelineEmitterContext context)
     {
         var method = MethodNode("void ExecutePasses()", "protected", "override");
-
+        method.AddLine("_userPipeline.OnBeforeExecute();");
+        method.AddNode(SpanLineNode());
+        
         // Fixed-function state is global in OpenGL, so the emitted calls only move
         // the live state from the previous pass to the next pass's required state.
         GLGraphicsState state = GLGraphicsState.Default;
@@ -416,12 +413,12 @@ public static class PipelineEmitter
     {
         return ClassNode("GLProvider(IServiceProvider serviceProvider) : IRenderPipelineProvider", keywords: ["public", "sealed"])
             .AddNodes(
-                PropertyExpressionNode("GraphicsBackend", "GraphicsBackend",
+                PropertyExpressionNode("Backend", "GraphicsBackend",
                     expression: "GraphicsBackend.OpenGL",
                     keywords: "public"
                 ),
-                MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
-                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.GL>(serviceProvider)",
+                MethodExpressionNode("IRenderPipeline CreateRenderPipeline(IWindowSurface windowSurface)",
+                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.GL>(serviceProvider, windowSurface)",
                     keywords: "public"
                 )
             );
@@ -431,7 +428,7 @@ public static class PipelineEmitter
     {
         return ClassNode("GLExtensions", keywords: ["public", "static"])
             .AddNode(
-                MethodNode("GameApplicationBuilder AddOpenGLGeneratedPipeline(this GameApplicationBuilder builder)",
+                MethodNode("GameApplicationBuilder<T> AddOpenGLGeneratedPipeline<T>(this GameApplicationBuilder<T> builder) where T : GameApplication",
                         keywords: ["public", "static"])
                     .AddLines(
                         $"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {model.Class.GetQualifiedTypeName()}.GLProvider>());",
@@ -442,13 +439,9 @@ public static class PipelineEmitter
 
     private sealed class PipelineEmitterContext
     {
-        private readonly HashSet<string> _directUpdatePasses = new(StringComparer.Ordinal);
-
         public bool ShouldGenerateMembers { get; }
 
         public ImmutableArray<RenderPassNode> SortedNodes { get; } = [];
-
-        public ImmutableArray<RenderPassNode> UpdatableNodes { get; } = [];
 
         public RenderPipelineModel Model { get; }
 
@@ -459,8 +452,6 @@ public static class PipelineEmitter
         public ImmutableDictionary<string, RenderResourceModel> ResourcesById { get; }
 
         public ImmutableArray<TextureResourceModel> ResizableTextures { get; }
-
-        public bool CanCallUpdateDirectly(string passId) => _directUpdatePasses.Contains(passId);
 
         public PipelineEmitterContext(
             RenderPipelineModel model,
@@ -484,24 +475,6 @@ public static class PipelineEmitter
 
             SortedNodes = topologicalSort;
             ShouldGenerateMembers = true;
-
-            var updateInterface = runningContext.GetSymbol("Beehive.Framework.Runtime.IGameUpdate");
-            UpdatableNodes = SortedNodes
-                .Where(node =>
-                {
-                    var definition = Definitions[node.Id];
-                    var definitionClass = runningContext.GetSymbol(definition.Class);
-                    return definitionClass.IsInterfaceImplemented(updateInterface);
-                })
-                .ToImmutableArray();
-
-            var updateMethod = updateInterface.GetMembers("Update").OfType<IMethodSymbol>().FirstOrDefault();
-            foreach (var node in UpdatableNodes)
-            {
-                var definitionClass = runningContext.GetSymbol(Definitions[node.Id].Class);
-                if (definitionClass.IsPublicImplicitImplementation(updateMethod))
-                    _directUpdatePasses.Add(node.Id);
-            }
         }
     }
 }

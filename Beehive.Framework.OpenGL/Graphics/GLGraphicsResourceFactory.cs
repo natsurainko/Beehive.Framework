@@ -1,6 +1,6 @@
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.OpenGL.Rendering.Buffers;
-using Beehive.Framework.Rendering.Buffers;
 using Silk.NET.OpenGL;
 
 namespace Beehive.Framework.OpenGL.Graphics;

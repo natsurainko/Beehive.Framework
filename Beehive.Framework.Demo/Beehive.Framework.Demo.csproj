@@ -6,23 +6,20 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-
+        <PublishAot>true</PublishAot>
+        
         <!-- Selects the backend the demo sources are compiled against: Direct3D12 or OpenGL. -->
         <DemoBackend Condition="'$(DemoBackend)' == ''">Direct3D12</DemoBackend>
 
         <!-- Keep both backend builds side by side: ...Demo.Direct3D12.exe / ...Demo.OpenGL.exe. -->
         <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>
-
-        <!-- Native AOT publish. Native dependencies such as SDL2 are copied next
-             to the executable and must stay alongside it. -->
-        <PublishAot>true</PublishAot>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(DemoBackend)' == 'OpenGL'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_OPENGL</DefineConstants>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(DemoBackend)' != 'OpenGL'">
+    <PropertyGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_DIRECT3D12</DefineConstants>
     </PropertyGroup>
 
@@ -39,13 +36,15 @@
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
-    <ItemGroup Condition="'$(DemoBackend)' != 'OpenGL'">
+    <ItemGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
         <ProjectReference Include="..\Beehive.Framework.Direct3D12\Beehive.Framework.Direct3D12.csproj" />
         <ProjectReference Include="..\Beehive.Framework.Direct3D12.SourceGenerator\Beehive.Framework.Direct3D12.SourceGenerator.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="SDL3-CS.Linux" Version="3.4.20" />
+        <PackageReference Include="SDL3-CS.Windows" Version="3.4.20" />
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     </ItemGroup>

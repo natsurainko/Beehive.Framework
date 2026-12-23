@@ -65,14 +65,14 @@ public sealed class GLFramebuffer : IDisposable
     public static GLFramebuffer Ensure(
         GLFramebuffer? framebuffer,
         GL gl,
-        GLTexture2D[] colorAttachments,
+        ReadOnlySpan<GLTexture2D> colorAttachments,
         GLTexture2D? depthAttachment)
     {
         if (framebuffer is not null && framebuffer.HasAttachments(colorAttachments, depthAttachment))
             return framebuffer;
 
         framebuffer?.Dispose();
-        return new GLFramebuffer(gl, colorAttachments, depthAttachment);
+        return new GLFramebuffer(gl, colorAttachments.ToArray(), depthAttachment);
     }
 
     public void Bind()
@@ -107,7 +107,7 @@ public sealed class GLFramebuffer : IDisposable
             _gl.NamedFramebufferTexture(_handle, attachment, texture.Handle, 0);
     }
 
-    private bool HasAttachments(GLTexture2D[] colorAttachments, GLTexture2D? depthAttachment)
+    private bool HasAttachments(ReadOnlySpan<GLTexture2D> colorAttachments, GLTexture2D? depthAttachment)
     {
         if (_disposed) return false;
         if (_colorAttachments.Length != colorAttachments.Length) return false;

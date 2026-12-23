@@ -16,7 +16,7 @@ public static class PassEmitter
         )
         .WithFileNamespace()
         .AddUsingLines(
-            "Beehive.Framework.Rendering.Buffers"
+            "Beehive.Framework.Graphics.Buffers"
         );
     }
 

@@ -1,23 +1,16 @@
-﻿using System.Numerics;
-using Beehive.Framework.Demo.Rendering.Inputs;
+﻿using Beehive.Framework.Demo.Rendering.Inputs;
 using Beehive.Framework.Generating.Rendering;
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Graphics.Command;
 using Beehive.Framework.Rendering;
-using Beehive.Framework.Rendering.Buffers;
-using Beehive.Framework.Runtime;
 using static Beehive.Framework.Demo.Rendering.Inputs.Vertex;
 
 namespace Beehive.Framework.Demo.Rendering.Passes;
 
 [RenderPass]
-public partial class GeometryPass(IGraphicsSurface graphicsSurface) : IRenderPass, IGameUpdate
+public partial class GeometryPass : IRenderPass
 {
-    private const float CameraDistance = 3f;
-    private const float RotationSpeed = 0.8f;
-
-    private float _aspectRatio;
-
     private static readonly Vertex[] CubeVertices =
     [
         // +Z
@@ -69,38 +62,9 @@ public partial class GeometryPass(IGraphicsSurface graphicsSurface) : IRenderPas
 
     public void OnInitialized(IGraphicsResourceFactory factory)
     {
-        var frameSize = graphicsSurface.FrameSize;
-        _aspectRatio = (float)frameSize.X / frameSize.Y;
-
         _cubeVertexBuffer = factory.CreateVertexBuffer(CubeVertices);
         _cubeIndexBuffer = factory.CreateIndexBuffer(CubeIndices);
     }
-
-    public void Update(in GameUpdateTime gameUpdateTime)
-    {
-        float rotation = (float)gameUpdateTime.Total * RotationSpeed;
-        Vector3 cameraPosition = new(
-            MathF.Sin(rotation) * CameraDistance,
-            CameraDistance * 0.5f,
-            MathF.Cos(rotation) * CameraDistance);
-
-        Matrix4x4 view = Matrix4x4.CreateLookAt(cameraPosition, Vector3.Zero, Vector3.UnitY);
-        Matrix4x4 projection = Matrix4x4.CreatePerspectiveFieldOfView(
-            MathF.PI / 3f, _aspectRatio, 0.1f, 100f);
-        Matrix4x4 viewProjection = view * projection;
-
-        if (!Matrix4x4.Invert(viewProjection, out Matrix4x4 inverseViewProjection))
-            throw new InvalidOperationException("Failed to invert the view-projection matrix.");
-
-        var constantsValue = FrameConstants.Value;
-        constantsValue.ViewMatrix = view;
-        constantsValue.ProjectionMatrix = projection;
-        constantsValue.ViewProjectionMatrix = viewProjection;
-        constantsValue.InverseViewProjectionMatrix = inverseViewProjection;
-        constantsValue.CameraPosition = cameraPosition;
-    }
-
-    public void OnResized(uint width, uint height) => _aspectRatio = (float)width / height;
 
     public void Execute<TRecorder>(TRecorder recorder) where TRecorder : struct, ICommandRecorder
     {

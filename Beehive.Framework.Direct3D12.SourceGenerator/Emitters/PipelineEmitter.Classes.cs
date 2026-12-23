@@ -10,12 +10,12 @@ public static partial class PipelineEmitter
     {
         return ClassNode("D3D12Provider(IServiceProvider serviceProvider) : IRenderPipelineProvider", keywords: ["public", "sealed"])
             .AddNodes(
-                PropertyExpressionNode("GraphicsBackend", "GraphicsBackend",
+                PropertyExpressionNode("Backend", "GraphicsBackend",
                     expression: "GraphicsBackend.Direct3D12",
                     keywords: "public"
                 ),
-                MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
-                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.D3D12>(serviceProvider)",
+                MethodExpressionNode("IRenderPipeline CreateRenderPipeline(IWindowSurface windowSurface)",
+                    expression: $"ActivatorUtilities.CreateInstance<{model.Class.GetQualifiedTypeName()}.D3D12>(serviceProvider, windowSurface)",
                     keywords: "public"
                 )
             );
@@ -25,7 +25,7 @@ public static partial class PipelineEmitter
     {
         return ClassNode("D3D12Extensions", keywords: ["public", "static"])
             .AddNode(
-                MethodNode("GameApplicationBuilder AddDirect3D12GeneratedPipeline(this GameApplicationBuilder builder)",
+                MethodNode("GameApplicationBuilder<T> AddDirect3D12GeneratedPipeline<T>(this GameApplicationBuilder<T> builder) where T : GameApplication",
                         keywords: ["public", "static"])
                     .AddLines(
                         $"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {GetPipelineProviderType(model)}>());",

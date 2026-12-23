@@ -3,8 +3,8 @@
                 Class="Beehive.Framework.Demo.Rendering.MyPipeline">
     <RenderPipeline.Resources>
         <BackBuffer Id="BackBuffer"/>
-        <!-- Pipeline-owned G-buffer texture shared by the Geometry and Light passes. -->
-        <Texture2D Id="NormalTexture" Format="R16G16B16A16_Float"/>
+        
+        <Texture2D Id="NormalTexture" Format="R16G16B16A16_Float" OptimizeClearColor="0 0 0 1"/>
         <ConstantBuffer Id="FrameConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.FrameConstants"/>
         <StructuredBuffer Id="ObjectConstants" Class="Beehive.Framework.Demo.Rendering.Layouts.ObjectConstants" Count="128"/>
     </RenderPipeline.Resources>
@@ -13,6 +13,7 @@
         <RenderPass Id="Geometry" Definition="Passes/GeometryPass.pass.xml">
             <RenderPass.Bindings>
                 <ResourceBinding Name="FrameConstants" Resource="FrameConstants"/>
+                <ResourceBinding Name="ObjectConstants" Resource="ObjectConstants"/>
                 <ResourceBinding Name="Normal" Resource="NormalTexture"/>
             </RenderPass.Bindings>
         </RenderPass>

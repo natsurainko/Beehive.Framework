@@ -1,88 +1,72 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using Beehive.Framework.Graphics;
-using Beehive.Framework.Rendering;
 using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.Metrics;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Silk.NET.Windowing;
+using Microsoft.Extensions.Options;
 
 namespace Beehive.Framework.Hosting;
 
-public class GameApplicationBuilder : IHostApplicationBuilder
+// We don't use IHostApplicationBuilder to implement this type,
+// because GameApplication really isn't a good fit for the IHost start/stop/run model:
+// GameApplication strictly requires running its main loop blocking on the main thread, especially on macOS.
+// And IHost just never quite fits that requirement,
+// so we went with a ServiceCollection implementation instead and implemented our own GameApplication.Run method.
+
+public class GameApplicationBuilder<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TApplication> 
+    where TApplication : GameApplication
 {
-    private readonly HostApplicationBuilder _builder;
-
-    public GameApplicationBuilder(GameApplicationOptions applicationOptions, string[]? args = null)
+    public ServiceCollection Services { get; } = new();
+    
+    public GameApplicationBuilder()
     {
-        _builder = new HostApplicationBuilder(args);
-
-        Services.AddSingleton(applicationOptions);
-        Services.AddSingleton<GraphicsBackendProviderFactory>();
-        Services.AddSingleton<RenderPipelineProviderFactory>();
+        // Construct TApplication through DI, so user-side code can use constructor dependency injection
+        Services.AddSingleton<TApplication>();
         
-        Services.AddSingleton<GameDispatcher>();
+        Services.AddOptions<GameApplicationOptions>();
+        Services.AddSingleton<BackendProviderResolver>();
+
+        Services.AddSingleton<IValidateOptions<GameLoopOptions>, GameLoopOptionsValidator>();
+        Services.AddOptions<GameLoopOptions>().ValidateOnStart();
         Services.AddSingleton<GameLoop>();
+        Services.AddSingleton<GameDispatcher>();
+        
+        Services.AddLogging(builder => builder.AddConsole());
     }
 
-    public IDictionary<object, object> Properties => (_builder as IHostApplicationBuilder).Properties;
-    public IConfigurationManager Configuration => _builder.Configuration;
-    public IHostEnvironment Environment => _builder.Environment;
-    public ILoggingBuilder Logging => _builder.Logging;
-    public IMetricsBuilder Metrics => _builder.Metrics;
-    public IServiceCollection Services => _builder.Services;
-    
-    public void ConfigureContainer<TContainerBuilder>(IServiceProviderFactory<TContainerBuilder> factory, Action<TContainerBuilder>? configure = null)
-        where TContainerBuilder : notnull => _builder.ConfigureContainer(factory, configure);
-
-    public GameApplicationBuilder ConfigureWindow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWindow>(
-        WindowOptions windowOptions) where TWindow : GameWindow
+    public TApplication Build()
     {
-        if (Services.Any(descriptor => descriptor.ServiceType == typeof(GameWindow)))
-            throw new InvalidOperationException( "The primary game window has already been configured.");
+        ServiceProvider provider = Services.BuildServiceProvider();
+        TApplication app = provider.GetRequiredService<TApplication>();
+        app._internalServices = provider;
+        return app;
+    }
+
+    public GameApplicationBuilder<TApplication> ConfigureWindow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWindow>()
+        where TWindow : GameWindow
+    {
+        if (Services.Any(d => d.ServiceType == typeof(GameWindow)))
+            throw new InvalidOperationException("The primary game window has already been configured.");
         
-        Services.AddSingleton<GameWindow>(p =>
-        {
-            var coreWindow = CoreWindowFactory.CreateCoreWindow
-            (
-                p.GetRequiredService<GraphicsBackendProviderFactory>().GetBackendProvider(),
-                windowOptions,
-                p.GetRequiredService<ILogger<IWindow>>()
-            );
-            
-            try
-            {
-                return ActivatorUtilities.CreateInstance<TWindow>(p, coreWindow);
-            }
-            catch
-            {
-                coreWindow.Dispose();
-                throw;
-            }
-        });
-        
+        Services.AddSingleton<TWindow>();
+        Services.AddSingleton<GameWindow, TWindow>(p => p.GetRequiredService<TWindow>());
         return this;
     }
-    
-    public TApplication Build<TApplication>() where TApplication : GameApplication, new()
+
+    public GameApplicationBuilder<TApplication> AddGameUpdateComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TComponent>()
+        where TComponent : class, IGameUpdate
     {
-        Services.AddSingleton<IRenderer>(p => RendererFactory.CreateRenderer
-        (
-            p.GetRequiredService<GraphicsBackendProviderFactory>().GetBackendProvider(),
-            p.GetRequiredService<ILogger<IRenderer>>()
-        ));
-        
-        Services.AddSingleton<IGraphicsSurface>(p => GraphicsSurfaceFactory.CreateGraphicsSurface
-        (
-            p.GetRequiredService<GraphicsBackendProviderFactory>().GetBackendProvider(),
-            p.GetRequiredService<ILogger<IGraphicsSurface>>()
-        ));
-        
-        TApplication gameApplication = new();
-        gameApplication.Host = _builder.Build();
-        return gameApplication;
+        Services.TryAddSingleton<TComponent>();
+        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IGameUpdate, TComponent>(p => p.GetRequiredService<TComponent>()));
+        return this;
+    }
+
+    public GameApplicationBuilder<TApplication> AddFixedUpdateComponent<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TComponent>()
+        where TComponent : class, IFixedUpdate
+    {
+        Services.TryAddSingleton<TComponent>();
+        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IFixedUpdate, TComponent>(p => p.GetRequiredService<TComponent>()));
+        return this;
     }
 }

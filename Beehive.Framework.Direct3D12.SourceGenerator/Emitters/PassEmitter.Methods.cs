@@ -168,6 +168,7 @@ public static partial class PassEmitter
             method.AddNode(SpanLineNode());
         }
 
+        method.AddLine("_initializationStarted = true;");
         method.AddLine("((IRenderPass)this).OnInitialized(resourceFactory);");
 
         return method;
@@ -397,11 +398,11 @@ public static partial class PassEmitter
         foreach (var resourceModel in context.Model.Resources.Items)
         {
             if (resourceModel is TextureResourceModel)
-                method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+                method.AddLine($"{resourceModel.Id.ToFieldName()}?.Dispose();");
         }
 
         method.AddNode(SpanLineNode());
-        method.AddLine("((IRenderPass)this).OnDisposed();");
+        method.AddLine("if (_initializationStarted) ((IRenderPass)this).OnDisposed();");
 
         return method;
     }

@@ -1,11 +1,11 @@
-﻿using Beehive.Framework.Rendering.Buffers;
+﻿using Beehive.Framework.Graphics.Buffers;
 using Silk.NET.Maths;
 
 namespace Beehive.Framework.Graphics.Command;
 
 public interface ICommandRecorder
 {
-    void ClearColorTarget(uint slot,in Vector4D<float> color);
+    void ClearColorTarget(uint slot, in Vector4D<float> color);
 
     void ClearDepthTarget(uint slot, float depth);
 

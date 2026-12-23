@@ -9,6 +9,7 @@ public static partial class PassEmitter
 {
     private static IEnumerable<IGenerationNode> Fields(PassEmitterContext context)
     {
+        yield return FieldNode("_initializationStarted", "bool", keywords: "private");
         foreach (var node in ShaderResourceNameFields(context)) yield return node;
         foreach (var node in TargetHandleFields(context)) yield return node;
         foreach (var node in PipelineStateFields(context)) yield return node;

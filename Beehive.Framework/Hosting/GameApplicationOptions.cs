@@ -1,13 +1,23 @@
 ﻿using Beehive.Framework.Graphics;
-using Beehive.Framework.Runtime;
+using Beehive.Framework.Windowing;
 
 namespace Beehive.Framework.Hosting;
 
-public class GameApplicationOptions(GraphicsBackend graphicsBackend)
+/// <summary>
+/// Configures the game application.
+/// </summary>
+public sealed class GameApplicationOptions
 {
-    public GraphicsBackend GraphicsBackend { get; init; } = graphicsBackend;
-
-    public GameLoopOptions GameLoopOptions { get; init; } = new();
+    /// <summary>
+    /// Gets or sets the graphics backend. Defaults to <see cref="GraphicsBackend.None"/>.
+    /// </summary>
+    /// <remarks>
+    /// Select a backend explicitly before running the application.
+    /// </remarks>
+    public GraphicsBackend GraphicsBackend { get; set; } = GraphicsBackend.None;
     
-    public GraphicsSurfaceOptions GraphicsSurfaceOptions { get; init; } = new();
+    /// <summary>
+    /// 
+    /// </summary>
+    public WindowOptions GameWindowOptions { get; set; } = WindowOptions.Default;
 }

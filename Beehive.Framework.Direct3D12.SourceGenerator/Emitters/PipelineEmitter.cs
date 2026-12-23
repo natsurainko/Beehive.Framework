@@ -19,8 +19,8 @@ public static partial class PipelineEmitter
 
         return emitterContext.Class.GenPartialClassFile(b => b
                 .AddNode(
-                    ClassNode("D3D12(IGraphicsSurface graphicsSurface, IRenderer renderer, D3D12GraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
-                              " : D3D12RenderPipeline(graphicsSurface, renderer, graphicsDevice)", keywords: ["public", "sealed", "unsafe"])
+                    ClassNode("D3D12(IWindowSurface windowSurface, D3D12GraphicsDevice graphicsDevice, IServiceProvider serviceProvider)" +
+                              " : D3D12RenderPipeline(windowSurface, graphicsDevice)", keywords: ["public", "sealed", "unsafe"])
                         .AddNodes(Fields(emitterContext))
                         .AddSpanLine()
                         .AddNodes(Methods(emitterContext))
@@ -37,8 +37,8 @@ public static partial class PipelineEmitter
                 "System.Runtime.InteropServices",
                 "Beehive.Framework.Graphics",
                 "Beehive.Framework.Hosting",
-                "Beehive.Framework.Runtime",
                 "Beehive.Framework.Rendering",
+                "Beehive.Framework.Windowing",
                 "Beehive.Framework.Direct3D12.Graphics",
                 "Beehive.Framework.Direct3D12.Helpers",
                 "Beehive.Framework.Direct3D12.Rendering",
@@ -52,13 +52,9 @@ public static partial class PipelineEmitter
 
     private class PipelineEmitterContext
     {
-        private readonly HashSet<string> _directUpdatePasses = new(StringComparer.Ordinal);
-
         public bool ShouldGenerateMembers { get; }
 
         public ImmutableArray<RenderPassNode> SortedNodes { get; } = [];
-
-        public ImmutableArray<RenderPassNode> UpdatableNodes { get; } = [];
 
         public RenderPipelineModel Model { get; }
 
@@ -82,8 +78,6 @@ public static partial class PipelineEmitter
 
         public int BarrierCount => BarrierPlans.Sum(plan => plan.Barriers.Length) + NextFrameBarriers.Length;
 
-        public bool CanCallUpdateDirectly(string passId) => _directUpdatePasses.Contains(passId);
-
         public PipelineEmitterContext(
             RenderPipelineModel model,
             ImmutableDictionary<string, RenderPassModel> definitions,
@@ -105,24 +99,6 @@ public static partial class PipelineEmitter
 
             (BarrierPlans, NextFrameBarriers, PassInitialStates, PipelineResourceInitialStates) =
                 BuildBarrierPlans(definitions, SortedNodes, ResourcesById);
-
-            var updateInterface = runningContext.GetSymbol("Beehive.Framework.Runtime.IGameUpdate");
-            UpdatableNodes = SortedNodes
-                .Where(node =>
-                {
-                    var definition = Definitions[node.Id];
-                    var definitionClass = runningContext.GetSymbol(definition.Class);
-                    return definitionClass.IsInterfaceImplemented(updateInterface);
-                })
-                .ToImmutableArray();
-
-            var updateMethod = updateInterface.GetMembers("Update").OfType<IMethodSymbol>().FirstOrDefault();
-            foreach (var node in UpdatableNodes)
-            {
-                var definitionClass = runningContext.GetSymbol(Definitions[node.Id].Class);
-                if (definitionClass.IsPublicImplicitImplementation(updateMethod))
-                    _directUpdatePasses.Add(node.Id);
-            }
         }
     }
 }

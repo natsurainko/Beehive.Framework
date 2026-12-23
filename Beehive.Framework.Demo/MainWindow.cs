@@ -1,12 +1,11 @@
 ﻿using Beehive.Framework.Windowing;
-using Silk.NET.Windowing;
 
 namespace Beehive.Framework.Demo;
 
-public class MainWindow(IWindow window) : GameWindow(window)
+public class MainWindow : GameWindow
 {
-    protected override void OnLoad()
+    protected override void OnInitialized()
     {
-        Center();
+        NativeWindow.Center();
     }
 }

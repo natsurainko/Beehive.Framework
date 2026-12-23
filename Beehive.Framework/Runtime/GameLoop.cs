@@ -1,27 +1,30 @@
 ﻿using System.Diagnostics;
-using Beehive.Framework.Graphics;
-using Beehive.Framework.Hosting;
-using Beehive.Framework.Rendering;
-using Silk.NET.Windowing;
+using Microsoft.Extensions.Options;
+using SDL3;
 
 namespace Beehive.Framework.Runtime;
 
-public class GameLoop
+internal sealed class GameLoop(
+    GameDispatcher dispatcher,
+    IEnumerable<IFixedUpdate> fixedUpdates,
+    IEnumerable<IGameUpdate> updates,
+    IOptions<GameLoopOptions> options)
 {
+    private readonly IFixedUpdate[] _fixedUpdates = [.. fixedUpdates];
+    private readonly IGameUpdate[] _updates = [.. updates];
+    
     private readonly GameTimer _timer = new();
-    private readonly GameDispatcher _dispatcher;
+    
+    private readonly double _fixedTime = options.Value.FixedTimeStep;
+    private readonly uint _maxFixedUpdates = options.Value.MaxFixedUpdatesPerIteration;
+    private readonly double _maxElapsedTime = options.Value.MaxElapsedTime;
+    private readonly double _timeScale = options.Value.TimeScale;
 
-    private readonly IFixedUpdate[]  _fixedUpdates;
-    private readonly IGameUpdate[] _updates;
-    
-    private readonly IRenderer _renderer;
-    private readonly IGraphicsSurface _graphicsSurface;
-    
-    private readonly double _fixedTime;
-    private readonly uint _maxFixedUpdates;
-    private readonly double _maxElapsedTime;
-    private readonly double _timeScale;
-    
+    // 以固定时间步作为一帧的时间预算
+    private readonly long _frameTicks = (long)Math.Round(options.Value.FixedTimeStep * Stopwatch.Frequency);
+    private readonly double _nanosecondsPerTick = 1_000_000_000.0 / Stopwatch.Frequency;
+    private long _frameStartTimestamp;
+
     private double _fixedAccumulator = 0;
     private double _fixedTotal = 0;
     private ulong _fixedTicks = 0;
@@ -29,50 +32,11 @@ public class GameLoop
     private double _gameTotal = 0;
     private ulong _gameTicks = 0;
 
-    public GameLoop(IEnumerable<IFixedUpdate> fixedUpdates, 
-        IEnumerable<IGameUpdate> updates,
-        IRenderer renderer,
-        IGraphicsSurface graphicsSurface,
-        GameDispatcher dispatcher,
-        GameApplicationOptions applicationOptions)
+    internal GameUpdateTime Tick()
     {
-        _dispatcher = dispatcher;
-        _renderer = renderer;
-        _graphicsSurface = graphicsSurface;
-        _fixedUpdates = fixedUpdates.ToArray();
-        _updates = updates.ToArray();
+        dispatcher.ExecutePending();
         
-        _fixedTime = applicationOptions.GameLoopOptions.FixedTimeStep;
-        _maxFixedUpdates = applicationOptions.GameLoopOptions.MaxFixedUpdatesPerIteration;
-        _maxElapsedTime = applicationOptions.GameLoopOptions.MaxElapsedTime;
-        _timeScale = applicationOptions.GameLoopOptions.TimeScale;
-        
-        if (!double.IsFinite(_fixedTime) || _fixedTime <= 0)
-            throw new ArgumentException(nameof(GameLoopOptions.FixedTimeStep));
-        if (!double.IsFinite(_maxElapsedTime) || _maxElapsedTime <= 0)
-            throw new ArgumentException(nameof(GameLoopOptions.MaxElapsedTime));
-        if (_maxFixedUpdates == 0)
-            throw new ArgumentException(nameof(GameLoopOptions.MaxFixedUpdatesPerIteration));
-        if (!double.IsFinite(_timeScale) || _timeScale < 0)
-            throw new ArgumentException(nameof(GameLoopOptions.TimeScale));
-    }
-
-    public void Tick(IWindow view, CancellationToken shutdownToken)
-    {
-        if (view.IsClosing) return;
-        if (shutdownToken.IsCancellationRequested)
-        {
-            view.Close();
-            return;
-        }
-        
-        view.DoEvents();
-        if (view.IsClosing || shutdownToken.IsCancellationRequested) return;
-        
-        _dispatcher.ExecutePending();
-        if (view.IsClosing || shutdownToken.IsCancellationRequested) return;
-        
-        // Do Timer
+        // Clamp only the time used for simulation. Regular updates also receive the original clock sample.
         var clockSample = _timer.Sample();
         var scaledDelta = Math.Min(clockSample.Elapsed, _maxElapsedTime) * _timeScale;
 
@@ -88,18 +52,16 @@ public class GameLoop
                 _fixedTicks++;
 
                 FixedUpdateTime updateTime = new(_fixedTime, _fixedTotal, _fixedTicks);
+                
                 foreach (var fixedUpdate in _fixedUpdates)
-                {
                     fixedUpdate.FixedUpdate(in updateTime);
-                }
 
                 stepCount++;
-                if (view.IsClosing || shutdownToken.IsCancellationRequested) return;
             }
 
             if (stepCount == _maxFixedUpdates && _fixedAccumulator >= _fixedTime)
             {
-                // Discarded multiple complete FixedUpdate cycles
+                // Drop overdue whole steps but carry the fractional remainder into the next iteration.
                 _fixedAccumulator %= _fixedTime;
             }
         }
@@ -110,23 +72,21 @@ public class GameLoop
             _gameTotal += scaledDelta;
             _gameTicks++;
 
-            GameUpdateTime updateTime = new(scaledDelta, _gameTotal, clockSample.Elapsed, clockSample.Total, _gameTicks);
+            GameUpdateTime updateTime = new
+            (
+                scaledDelta,
+                _gameTotal,
+                clockSample.Elapsed,
+                clockSample.Total,
+                _gameTicks
+            );
+            
             foreach (var gameUpdate in _updates)
-            {
                 gameUpdate.Update(in updateTime);
-            }
 
-            // Render-side updates run after gameplay updates, using the same time sample.
-            _renderer.Update(in updateTime);
+            return updateTime;
         }
         #endregion
-        
-        if (view.WindowState != WindowState.Minimized)
-        {
-            _renderer.Render();
-        }
-        
-        _graphicsSurface.Present();
     }
     
     internal void Start()
@@ -140,10 +100,26 @@ public class GameLoop
         _gameTicks = 0;
 
         _timer.Reset();
+        _frameStartTimestamp = Stopwatch.GetTimestamp();
     }
 
     internal void Stop()
     {
-        _dispatcher.Complete();
+        dispatcher.Complete();
+    }
+
+    internal void BeginTick()
+    {
+        _frameStartTimestamp = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Waits for the remaining part of the current frame's time budget.
+    /// </summary>
+    internal void WaitForNextTick()
+    {
+        long remainingTicks = _frameTicks - (Stopwatch.GetTimestamp() - _frameStartTimestamp);
+        if (remainingTicks > 0)
+            SDL.DelayNS((ulong)(remainingTicks * _nanosecondsPerTick));
     }
 }

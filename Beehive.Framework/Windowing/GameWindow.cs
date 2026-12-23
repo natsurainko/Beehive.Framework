@@ -1,39 +1,24 @@
-﻿using Silk.NET.Windowing;
+﻿namespace Beehive.Framework.Windowing;
 
-namespace Beehive.Framework.Windowing;
-
-public abstract partial class GameWindow : IDisposable
+public abstract partial class GameWindow
 {
-    public IWindow CoreWindow { get; }
+    private NativeWindow _window = null!;
+    private IWindowSurface _surface = null!;
 
-    public string Title
-    {
-        get => CoreWindow.Title;
-        set => CoreWindow.Title = value;
-    }
-    
-    protected GameWindow(IWindow window)
-    {
-        CoreWindow = window;
-        CoreWindow.Load += OnLoad;
-    }
-    
-    public void Show() => CoreWindow.IsVisible = true;
-    
-    public void Hide() => CoreWindow.IsVisible = false;
+    public NativeWindow NativeWindow => _window;
 
-    public void Close() => CoreWindow.Close();
-    
-    public void Center() => CoreWindow.Center();
+    public IWindowSurfaceProperties Surface => _surface;
 
-    public virtual void Dispose()
+    internal void Initialize(NativeWindow window, IWindowSurface surface)
     {
-        CoreWindow.Reset();
-        CoreWindow.Dispose();
+        _window = window;
+        _surface = surface;
+        
+        OnInitialized();
     }
 }
 
-public partial class GameWindow
+public abstract partial class GameWindow
 {
-    protected virtual void OnLoad() { }
+    protected virtual void OnInitialized() { }
 }
