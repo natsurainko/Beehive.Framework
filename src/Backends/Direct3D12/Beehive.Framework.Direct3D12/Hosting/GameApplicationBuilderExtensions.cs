@@ -19,7 +19,7 @@ public static class GameApplicationBuilderExtensions
         builder.Services.TryAddSingleton<D3D12GraphicsDevice>();
         builder.Services.AddOptions<D3D12GraphicsDeviceOptions>();
 
-        // 仅当选中 D3D12 并创建呈现层时才加载 API 和设备。
+        // The API and device are loaded only when D3D12 is selected and the rendering layer is created.
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IWindowFactory, D3D12WindowFactory>(
             services => new D3D12WindowFactory(services.GetRequiredService<D3D12GraphicsDevice>)));
         return builder;
