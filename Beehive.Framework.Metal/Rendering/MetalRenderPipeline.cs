@@ -25,6 +25,8 @@ public abstract class MetalRenderPipeline(IWindowSurface windowSurface, MetalGra
 
     public void Execute()
     {
+        if (!Surface.BeginFrame()) return;
+
         UploadResources();
         ExecutePasses(GraphicsDevice.Commands);
     }

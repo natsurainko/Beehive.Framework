@@ -1,4 +1,4 @@
-using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Metal.Graphics;
 using Metal.NET;
 

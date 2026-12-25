@@ -11,15 +11,15 @@ internal static partial class PipelineEmitter
         string owner = model.Class.GetQualifiedTypeName();
         return ClassNode("MetalProvider(IServiceProvider serviceProvider) : IRenderPipelineProvider", "public", "sealed")
             .AddNode(PropertyExpressionNode("Backend", "GraphicsBackend", "GraphicsBackend.Metal", "public"))
-            .AddNode(MethodExpressionNode("IRenderPipeline CreateRenderPipeline()",
-                $"ActivatorUtilities.CreateInstance<{owner}.Metal>(serviceProvider)", "public"));
+            .AddNode(MethodExpressionNode("IRenderPipeline CreateRenderPipeline(IWindowSurface windowSurface)",
+                $"ActivatorUtilities.CreateInstance<{owner}.Metal>(serviceProvider, windowSurface)", "public"));
     }
 
     private static BlockGenerationNode ExtensionsClass(string className, RenderPipelineModel model)
     {
         string owner = model.Class.GetQualifiedTypeName();
         return ClassNode($"{className}MetalExtensions", "public", "static")
-            .AddNode(MethodNode("GameApplicationBuilder AddMetalGeneratedPipeline(this GameApplicationBuilder builder)", "public", "static")
+            .AddNode(MethodNode("GameApplicationBuilder<T> AddMetalGeneratedPipeline<T>(this GameApplicationBuilder<T> builder) where T : GameApplication", "public", "static")
                 .AddLines(
                     $"builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IRenderPipelineProvider, {owner}.MetalProvider>());",
                     "return builder;"));

@@ -33,7 +33,7 @@ public enum GraphicsBackend
     Vulkan = 4,
     
     /// <summary>
-    /// Metal 图形后端
+    /// The Metal backend.
     /// </summary>
     Metal = 5,
 }

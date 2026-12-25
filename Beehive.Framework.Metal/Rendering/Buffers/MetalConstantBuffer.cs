@@ -1,5 +1,5 @@
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Metal.Graphics;
-using Beehive.Framework.Rendering.Buffers;
 
 namespace Beehive.Framework.Metal.Rendering.Buffers;
 

@@ -9,6 +9,10 @@ internal static partial class PipelineEmitter
 {
     private static IEnumerable<IGenerationNode> Fields(PipelineEmitterContext context)
     {
+        string userPipelineType = context.Class.GetQualifiedName();
+        yield return FieldExpressionNode("_userPipeline", userPipelineType,
+            $"ActivatorUtilities.CreateInstance<{userPipelineType}>(serviceProvider)", "private", "readonly");
+
         foreach (var resource in context.Model.Resources.Items)
         {
             var reference = ResourceReference.FromResource(resource);

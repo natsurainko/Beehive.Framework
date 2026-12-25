@@ -1,8 +1,8 @@
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Graphics.Command;
 using Beehive.Framework.Metal.Rendering;
 using Beehive.Framework.Metal.Rendering.Buffers;
-using Beehive.Framework.Rendering.Buffers;
 using Metal.NET;
 using Silk.NET.Maths;
 

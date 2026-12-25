@@ -1,6 +1,6 @@
 using Beehive.Framework.Graphics;
+using Beehive.Framework.Graphics.Buffers;
 using Beehive.Framework.Metal.Rendering.Buffers;
-using Beehive.Framework.Rendering.Buffers;
 using Metal.NET;
 
 namespace Beehive.Framework.Metal.Graphics;

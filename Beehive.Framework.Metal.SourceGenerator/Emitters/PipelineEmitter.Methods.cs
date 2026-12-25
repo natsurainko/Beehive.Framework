@@ -19,7 +19,8 @@ internal static partial class PipelineEmitter
         yield return UploadResources(context);
         yield return SpanLineNode();
         yield return MethodNode("void ExecutePasses(MTLCommandBuffer commandBuffer)", "protected", "override")
-            .AddLines(context.SortedNodes.Select(node => $"{PassField(node.Id)}.ExecutePass(commandBuffer);"));
+            .AddLines(new[] { "_userPipeline.OnBeforeExecute();" }
+                .Concat(context.SortedNodes.Select(node => $"{PassField(node.Id)}.ExecutePass(commandBuffer);")));
         yield return SpanLineNode();
         yield return MethodNode("void ResizeResources(uint width, uint height)", "protected", "override")
             .AddLines(ResourceEmitter.Resize(context.Model.Resources.Items));
@@ -51,6 +52,8 @@ internal static partial class PipelineEmitter
                 _ => throw new NotSupportedException(resource.Id)
             };
             method.AddLine($"{resource.Id.ToFieldName()} = {value};");
+            if (resource is ConstantBufferResourceModel or StructuredBufferResourceModel)
+                method.AddLine($"_userPipeline.{resource.Id} = {resource.Id.ToFieldName()};");
         }
 
         return method;
@@ -78,6 +81,7 @@ internal static partial class PipelineEmitter
     private static BlockGenerationNode UploadResources(PipelineEmitterContext context)
     {
         var method = MethodNode("void UploadResources()", "protected", "override");
+        method.AddLine("_userPipeline.OnBeforeUpload();");
         foreach (var resource in context.Model.Resources.Items)
         {
             context.Graph.PipelineResourceUsages.TryGetValue(resource.Id, out var usage);
