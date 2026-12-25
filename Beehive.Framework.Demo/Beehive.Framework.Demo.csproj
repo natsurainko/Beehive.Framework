@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
@@ -50,15 +49,20 @@
         <ProjectReference Include="../Beehive.Framework.Metal/Beehive.Framework.Metal.csproj" />
         <ProjectReference Include="../Beehive.Framework.Metal.SourceGenerator/Beehive.Framework.Metal.SourceGenerator.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-        <ProjectReference Include="../Beehive.Framework.BuildTasks/Beehive.Framework.BuildTasks.csproj"
-                          ReferenceOutputAssembly="false" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="SDL3-CS.Linux" Version="3.4.20" />
-        <PackageReference Include="SDL3-CS.Windows" Version="3.4.20" />
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+
+        <!-- SDL3 native runtime follows the target platform. A RID-less target such as net10.0
+        keeps all platform packages so local dotnet run works on every desktop OS. -->
+        <PackageReference Include="SDL3-CS.Windows" Version="3.4.20"
+                          Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))" />
+        <PackageReference Include="SDL3-CS.Linux" Version="3.4.20"
+                          Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('linux'))" />
+        <PackageReference Include="SDL3-CS.MacOS" Version="3.4.20"
+                          Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('macos'))" />
     </ItemGroup>
 
     <ItemGroup>
