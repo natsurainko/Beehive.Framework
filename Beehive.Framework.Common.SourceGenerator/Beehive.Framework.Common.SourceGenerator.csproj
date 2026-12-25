@@ -20,14 +20,14 @@
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" PrivateAssets="all" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" PrivateAssets="all"/>
     </ItemGroup>
 
     <ItemGroup>
-        <Using Include="Beehive.Framework.Common.SourceGenerator.NameHelper" Static="true" />
-        <Using Include="Nrk.SourceGenerator.Common.Node.GenerationNode" Static="true" />
+        <Using Include="Beehive.Framework.Common.SourceGenerator.NameHelper" Static="true"/>
+        <Using Include="Nrk.SourceGenerator.Common.Node.GenerationNode" Static="true"/>
     </ItemGroup>
 
-    <Import Project="..\Beehive.Framework.SourceGenerator.Shared\Shared.props" />
-    <Import Project="..\Nrk.SourceGenerator.Common\SourceGeneration.props" />
+    <Import Project="..\Beehive.Framework.SourceGenerator.Shared\Shared.props"/>
+    <Import Project="..\Nrk.SourceGenerator.Common\SourceGeneration.props"/>
 </Project>

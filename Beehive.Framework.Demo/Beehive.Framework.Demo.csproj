@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
@@ -7,16 +6,20 @@
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <PublishAot>true</PublishAot>
-        
-        <!-- Selects the backend the demo sources are compiled against: Direct3D12 or OpenGL. -->
+
+        <!-- Selects the backend the demo sources are compiled against: Direct3D12, OpenGL or Metal. -->
         <DemoBackend Condition="'$(DemoBackend)' == ''">Direct3D12</DemoBackend>
 
-        <!-- Keep both backend builds side by side: ...Demo.Direct3D12.exe / ...Demo.OpenGL.exe. -->
+        <!-- Keep the executable for each backend under its own name. -->
         <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(DemoBackend)' == 'OpenGL'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_OPENGL</DefineConstants>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(DemoBackend)' == 'Metal'">
+        <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_METAL</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
@@ -42,13 +45,26 @@
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
+    <ItemGroup Condition="'$(DemoBackend)' == 'Metal'">
+        <ProjectReference Include="../Beehive.Framework.Metal/Beehive.Framework.Metal.csproj" />
+        <ProjectReference Include="../Beehive.Framework.Metal.SourceGenerator/Beehive.Framework.Metal.SourceGenerator.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
     <ItemGroup>
-        <PackageReference Include="SDL3-CS.Linux" Version="3.4.20" />
-        <PackageReference Include="SDL3-CS.Windows" Version="3.4.20" />
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+
+        <!-- SDL3 native runtime follows the target platform. A RID-less target such as net10.0
+        keeps all platform packages so local dotnet run works on every desktop OS. -->
+        <PackageReference Include="SDL3-CS.Windows" Version="3.4.20"
+                          Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))" />
+        <PackageReference Include="SDL3-CS.Linux" Version="3.4.20"
+                          Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('linux'))" />
+        <PackageReference Include="SDL3-CS.MacOS" Version="3.4.20"
+                          Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('macos'))" />
     </ItemGroup>
-    
+
     <ItemGroup>
         <AdditionalFiles Include="**/*.pipeline.xml"/>
         <AdditionalFiles Include="**/*.pass.xml"/>
@@ -59,6 +75,7 @@
     </PropertyGroup>
 
     <Import Project="..\targets\GenerateHlslLayoutsTask.target" />
-    <Import Project="..\targets\CompilePassShadersTask.target" Condition="'$(DemoBackend)' != 'OpenGL'" />
+    <Import Project="..\targets\CompilePassShadersTask.target" Condition="'$(DemoBackend)' != 'OpenGL' and '$(DemoBackend)' != 'Metal'" />
+    <Import Project="..\targets\CompileMetalPassShadersTask.target" Condition="'$(DemoBackend)' == 'Metal'" />
     <Import Project="..\targets\CompileOpenGLPassShadersTask.target" Condition="'$(DemoBackend)' == 'OpenGL'" />
 </Project>

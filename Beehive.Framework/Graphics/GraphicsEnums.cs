@@ -30,7 +30,12 @@ public enum GraphicsBackend
     /// <summary>
     /// Reserved for Vulkan, which is not yet implemented.
     /// </summary>
-    Vulkan = 4
+    Vulkan = 4,
+    
+    /// <summary>
+    /// The Metal backend.
+    /// </summary>
+    Metal = 5,
 }
 
 /// <summary>
