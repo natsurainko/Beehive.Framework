@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>15.0</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Build.Utilities.Core" Version="18.12.2" ExcludeAssets="runtime"/>
+        <PackageReference Include="Microsoft.Build.Framework" Version="18.12.2" ExcludeAssets="runtime"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0"/>
+    </ItemGroup>
+
+    <Import Project="../Beehive.Framework.SourceGenerator.Shared/Shared.props"/>
+    <Import Project="../../../submodules/Nrk.SourceGenerator.Common/SourceGeneration.props"/>
+
+    <Target Name="CopyBuildTasksToTargets" AfterTargets="Build">
+        <ItemGroup>
+            <BuildTaskFiles Include="$(TargetPath)"/>
+            <BuildTaskFiles Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')"/>
+            <BuildTaskFiles Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''"/>
+        </ItemGroup>
+
+        <Copy SourceFiles="@(BuildTaskFiles)"
+              DestinationFolder="$(MSBuildProjectDirectory)/../../../targets/BuildTasks"
+              SkipUnchangedFiles="true"/>
+
+        <Message Text="Copied Beehive.Framework.BuildTasks to targets/BuildTasks/" Importance="high"/>
+    </Target>
+</Project>

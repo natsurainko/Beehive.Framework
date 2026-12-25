@@ -1,3 +1,3 @@
 [submodule "Nrk.SourceGenerator.Common"]
-	path = Nrk.SourceGenerator.Common
+	path = submodules/Nrk.SourceGenerator.Common
 	url = https://github.com/natsurainko/Nrk.SourceGenerator.Common.git

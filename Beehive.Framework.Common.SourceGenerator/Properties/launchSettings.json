@@ -1,8 +1,0 @@
-{
-  "profiles": {
-    "GeneratorDebug": {
-      "commandName": "DebugRoslynComponent",
-      "targetProject": "../Beehive.Framework.Demo/Beehive.Framework.Demo.csproj"
-    }
-  }
-}
