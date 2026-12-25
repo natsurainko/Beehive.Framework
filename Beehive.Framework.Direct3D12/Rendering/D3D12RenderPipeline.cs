@@ -5,7 +5,6 @@ using Beehive.Framework.Direct3D12.Helpers;
 using Beehive.Framework.Direct3D12.Rendering.Buffers;
 using Beehive.Framework.Direct3D12.Windowing;
 using Beehive.Framework.Rendering;
-using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
 using Silk.NET.Direct3D12;
 using Silk.NET.Maths;
@@ -29,7 +28,7 @@ public unsafe partial class D3D12RenderPipeline(
     protected D3D12CommandQueue _directQueue = null!;
     protected D3D12CommandList _commandList = null!;
     protected DXGISwapChain _swapChain = null!;
-    protected FrameContext[] _frameContexts = null!;
+    protected FrameContext[] _frameContexts = [];
     
     protected D3D12DescriptorHeapSet _heapSet = null!;
     protected D3D12StagingBufferPool _stagingBufferPool = null!;
@@ -93,11 +92,6 @@ public unsafe partial class D3D12RenderPipeline(
         _directQueue.WaitForFence(fenceValue);
     }
 
-    public void Update(in GameUpdateTime gameUpdateTime)
-    {
-        UpdatePasses(in gameUpdateTime);
-    }
-
     public void Execute()
     {
         ref var ctx = ref _frameContexts[_swapChain.GetCurrentFrameIndex()];
@@ -131,6 +125,9 @@ public unsafe partial class D3D12RenderPipeline(
         _viewport.Width = width;
         _viewport.Height = height;
         
+        width = Math.Max(width, 1);
+        height = Math.Max(height, 1);
+        
         ResizeSwapChainResources();
         ResizeResources(width, height);
         ResizePasses(width, height);
@@ -141,19 +138,27 @@ public unsafe partial class D3D12RenderPipeline(
         if (_disposed) return;
         _disposed = true;
 
-        DisposePasses();
-        DisposeResources();
-        
-        _heapSet.Dispose();
-        _stagingBufferPool.Dispose();
-
-        for (int i = 0; i < _frameContexts.Length; i++)
+        // 等待最后一次提交，而非仅等待交换链当前缓冲区的 fence。
+        _directQueue.WaitForFence(_fenceValue);
+        try
         {
-            ref FrameContext ctx = ref _frameContexts[i];
-            ctx.CommandAllocator.Dispose();
+            DisposePasses();
         }
-        
-        _commandList.Dispose();
+        finally
+        {
+            try
+            {
+                DisposeResources();
+            }
+            finally
+            {
+                _heapSet.Dispose();
+                _stagingBufferPool.Dispose();
+                foreach (var context in _frameContexts)
+                    context.CommandAllocator!.Dispose();
+                _commandList.Dispose();
+            }
+        }
     }
 }
 
@@ -211,8 +216,6 @@ public partial class D3D12RenderPipeline
 public partial class D3D12RenderPipeline
 {
     protected virtual void InitializePasses(D3D12GraphicsResourceFactory resourceFactory) {}
-    
-    protected virtual void UpdatePasses(in GameUpdateTime gameUpdateTime) { }
     
     protected virtual void ResizePasses(uint width, uint height) { }
 

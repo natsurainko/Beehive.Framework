@@ -10,6 +10,9 @@ public class GameDispatcher
     private readonly Lock _submissionLock = new();
     private bool _completed;
     
+    /// <summary>
+    /// Queues an action for the game loop without waiting for it to run.
+    /// </summary>
     public void Post(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -18,6 +21,9 @@ public class GameDispatcher
             throw new InvalidOperationException("The dispatcher has completed.");
     }
 
+    /// <summary>
+    /// Runs the action immediately on the dispatcher's thread or queues it and returns a task that tracks completion.
+    /// </summary>
     public Task InvokeAsync(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -52,7 +58,7 @@ public class GameDispatcher
 
     internal void ExecutePending(int maxWorkItems = 100)
     {
-        // Under no circumstances should a `DispatchWork` create a new `DispatchWork`.
+        // Bound the work per iteration so callbacks that queue more work cannot starve game updates.
         while (maxWorkItems > 0 && _queue.TryDequeue(out var workItem))
         {
             try

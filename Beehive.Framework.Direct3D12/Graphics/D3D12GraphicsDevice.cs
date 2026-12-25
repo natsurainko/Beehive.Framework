@@ -8,7 +8,6 @@ using Microsoft.Extensions.Options;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
-using Silk.NET.Windowing;
 using static Beehive.Framework.Direct3D12.Constants;
 
 namespace Beehive.Framework.Direct3D12.Graphics;
@@ -240,7 +239,7 @@ public partial class D3D12GraphicsDevice
     
     public unsafe D3D12CommandList CreateCommandList(CommandListType commandListType) => new((ID3D12Device5*)_device.Handle, commandListType);
     
-    public unsafe DXGISwapChain CreateSwapChain(D3D12CommandQueue commandQueue, IWindow window, in SwapChainDesc1 desc)
+    public unsafe DXGISwapChain CreateSwapChain(D3D12CommandQueue commandQueue, nint hwnd, in SwapChainDesc1 desc)
     {
         if ((desc.Flags & (uint)SwapChainFlag.AllowTearing) != 0)
         {
@@ -250,7 +249,7 @@ public partial class D3D12GraphicsDevice
             if (!supported) throw new NotSupportedException("This system does not support swap-chain tearing.");
         }
         
-        return new DXGISwapChain(commandQueue, _dxgiFactory, window, desc);
+        return new DXGISwapChain(commandQueue, _dxgiFactory, hwnd, desc);
     }
 }
 
@@ -263,7 +262,6 @@ public partial class D3D12GraphicsDevice
     private partial void LogDebugLayerEnabled();
     
     [LoggerMessage(Level = LogLevel.Information, Message = "DXGI Live Objects")]
-    // ReSharper disable once InconsistentNaming
     private partial void LogReportDXGILiveObjects();
     
     [LoggerMessage(Level = LogLevel.Information, Message = "D3D12 Device Created")]

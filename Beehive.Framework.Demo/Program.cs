@@ -1,12 +1,11 @@
-using Beehive.Framework.Demo;
+﻿using Beehive.Framework.Demo;
+using Beehive.Framework.Demo.Components;
 using Beehive.Framework.Demo.Rendering;
 using Beehive.Framework.Graphics;
 using Beehive.Framework.Hosting;
-using Beehive.Framework.Hosting.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using Silk.NET.Maths;
-using Silk.NET.Windowing;
 
 #if BEEHIVE_BACKEND_METAL
 using Beehive.Framework.Metal.Hosting;
@@ -17,23 +16,25 @@ using Beehive.Framework.Direct3D12.Graphics;
 using Beehive.Framework.Direct3D12.Hosting;
 #endif
 
-GameApplicationBuilder builder = new();
+GameApplicationBuilder<DemoGameApplication> builder = new();
 builder.ConfigureWindow<MainWindow>();
-builder.Services.Configure<WindowSurfaceOptions>(o =>
+builder.Services.Configure<GameApplicationOptions>(o =>
 {
-    var windowOptions = WindowOptions.Default;
-    windowOptions.IsVisible = true;
-    windowOptions.Size = new Vector2D<int>(800, 600);
-    windowOptions.Title = "Beehive Framework Demo";
-
-    o.NativeWindowOptions = windowOptions;
+    o.GameWindowOptions = o.GameWindowOptions with
+    {
+        Size = new Vector2D<int>(800, 600),
+        Title = "Beehive Framework Demo"
+    };
 });
+
+builder.AddGameUpdateComponent<CameraComponent>();
+builder.AddGameUpdateComponent<CubeComponent>();
 
 builder.Services.AddSerilog(configure =>
 {
     configure
         .MinimumLevel.Debug()
-        .WriteTo.Logger(l => 
+        .WriteTo.Logger(l =>
             l.WriteTo.Console(outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}][{Level:u3}] <{SourceContext}>: {Message:lj}{NewLine}{Exception}"));
 });
 
@@ -52,5 +53,6 @@ builder.AddDirect3D12Backend();
 builder.AddDirect3D12GeneratedPipeline();
 #endif
 
-using var application = builder.Build<DemoGameApplication>();
-application.Run();
+builder
+    .Build()
+    .Run();

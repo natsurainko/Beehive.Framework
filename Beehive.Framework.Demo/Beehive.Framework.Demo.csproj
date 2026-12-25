@@ -6,16 +6,13 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <PublishAot>true</PublishAot>
 
         <!-- Selects the backend the demo sources are compiled against: Direct3D12, OpenGL or Metal. -->
-        <DemoBackend Condition="'$(DemoBackend)' == ''">Metal</DemoBackend>
+        <DemoBackend Condition="'$(DemoBackend)' == ''">Direct3D12</DemoBackend>
 
         <!-- Keep the executable for each backend under its own name. -->
         <AssemblyName>Beehive.Framework.Demo.$(DemoBackend)</AssemblyName>
-
-        <!-- Native AOT publish. Native dependencies such as SDL2 are copied next
-             to the executable and must stay alongside it. -->
-        <PublishAot>true</PublishAot>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(DemoBackend)' == 'OpenGL'">
@@ -25,7 +22,7 @@
     <PropertyGroup Condition="'$(DemoBackend)' == 'Metal'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_METAL</DefineConstants>
     </PropertyGroup>
-    
+
     <PropertyGroup Condition="'$(DemoBackend)' == 'Direct3D12'">
         <DefineConstants>$(DefineConstants);BEEHIVE_BACKEND_DIRECT3D12</DefineConstants>
     </PropertyGroup>
@@ -58,10 +55,12 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="SDL3-CS.Linux" Version="3.4.20" />
+        <PackageReference Include="SDL3-CS.Windows" Version="3.4.20" />
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     </ItemGroup>
-    
+
     <ItemGroup>
         <AdditionalFiles Include="**/*.pipeline.xml"/>
         <AdditionalFiles Include="**/*.pass.xml"/>

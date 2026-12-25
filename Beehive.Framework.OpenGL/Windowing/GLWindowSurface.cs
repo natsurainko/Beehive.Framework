@@ -1,137 +1,96 @@
-﻿using Beehive.Framework.Hosting.Options;
-using Beehive.Framework.OpenGL.Graphics;
+﻿using Beehive.Framework.Helpers;
 using Beehive.Framework.Windowing;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Silk.NET.Core.Contexts;
+using SDL3;
 using Silk.NET.Maths;
-using Silk.NET.SDL;
-using Silk.NET.Windowing;
-using Silk.NET.Windowing.Sdl;
+using Silk.NET.OpenGL;
 
 namespace Beehive.Framework.OpenGL.Windowing;
 
 public sealed class GLWindowSurface : IWindowSurface
 {
-    private static readonly GraphicsAPI DefaultGLGraphicsAPI = new
-    (
-        ContextAPI.OpenGL,
-        ContextProfile.Core,
-        ContextFlags.Default,
-        new APIVersion(4, 6)
-    );
-
-    private readonly GLGraphicsDevice _graphicsDevice;
-    private readonly ILogger<GLWindowSurface> _logger;
-
-    private IGLContext? _glContext;
-    private Sdl? _sdl;
-    private int? _appliedSwapInterval;
+    private readonly nint _windowHandle;
+    private readonly nint _context;
     private bool _disposed;
-
-    public IWindow NativeWindow { get; }
 
     public Vector2D<uint> FrameSize { get; private set; }
 
+    public GL GL { get; }
+
+    public uint EmptyVertexArray { get; }
+
     public bool VSync
     {
-        get => NativeWindow.VSync;
-        set => NativeWindow.VSync = value;
-    }
-
-    public GLWindowSurface(
-        GLGraphicsDevice graphicsDevice,
-        IOptions<WindowSurfaceOptions> options,
-        ILogger<GLWindowSurface> logger)
-    {
-        _logger = logger;
-        _graphicsDevice = graphicsDevice;
-        WindowSurfaceOptions surfaceOptions = options.Value;
-
-        FrameSize = surfaceOptions.NativeWindowOptions.Size.As<uint>();
-        NativeWindow = CreateNativeWindow(surfaceOptions);
-        NativeWindow.Load += OnNativeWindowLoaded;
-        NativeWindow.FramebufferResize += OnFrameBufferResized;
-    }
-
-    public void Present()
-    {
-        if (_glContext is not { } context) return;
-
-        // SDL leaves an error behind if swap interval control is unsupported.
-        int swapInterval = VSync ? 1 : 0;
-        if (_appliedSwapInterval != swapInterval)
+        get
         {
-            _sdl?.ClearError();
-            context.SwapInterval(swapInterval);
-
-            string? error = _sdl?.GetErrorS();
-            if (!string.IsNullOrEmpty(error))
-                _logger.LogDebug("Swap interval control is unavailable ({Error}); the VSync request is ignored.", error);
-
-            _sdl?.ClearError();
-            _appliedSwapInterval = swapInterval;
+            EnsureCurrentContext();
+            SdlHelper.ThrowIfFailed(SDL.GLGetSwapInterval(out int interval));
+            return interval != 0;
         }
-
-        context.SwapBuffers();
+        set
+        {
+            EnsureCurrentContext();
+            SdlHelper.ThrowIfFailed(SDL.GLSetSwapInterval(value ? 1 : 0));
+        }
     }
+
+    internal GLWindowSurface(IntPtr sdlWindowHandle)
+    {
+        _windowHandle = sdlWindowHandle;
+        
+        SdlHelper.ThrowIfFailed(SDL.GetWindowSizeInPixels(sdlWindowHandle, out var w, out var h));
+        FrameSize = new Vector2D<int>(w,  h).As<uint>();
+        
+        _context = SDL.GLCreateContext(_windowHandle);
+        if (_context == IntPtr.Zero)
+            throw new InvalidOperationException($"SDL_GL_CreateContext failed: {SDL.GetError()}");
+
+        try
+        {
+            SdlHelper.ThrowIfFailed(SDL.GLMakeCurrent(_windowHandle, _context));
+            VSync = true;
+
+            GL = GL.GetApi(SDL.GLGetProcAddress);
+            GL.Disable(EnableCap.DepthTest);
+            GL.DepthFunc(DepthFunction.Less);
+            GL.DepthMask(true);
+            GL.Enable(EnableCap.CullFace);
+            GL.CullFace(TriangleFace.Back);
+            GL.FrontFace(FrontFaceDirection.CW);
+            GL.Disable(EnableCap.Blend);
+            EmptyVertexArray = GL.CreateVertexArray();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private void EnsureCurrentContext()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!SDL.IsMainThread() || SDL.GLGetCurrentContext() != _context)
+            throw new InvalidOperationException("VSync requires the window's OpenGL context on the main thread.");
+    }
+
+    public void Resize(uint width, uint height) => FrameSize = new Vector2D<uint>(width, height);
+
+    public void Present() => SdlHelper.ThrowIfFailed(SDL.GLSwapWindow(_windowHandle));
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
 
-        NativeWindow.Load -= OnNativeWindowLoaded;
-        NativeWindow.FramebufferResize -= OnFrameBufferResized;
         try
         {
-            if (_glContext is { } context)
-            {
-                if (!context.IsCurrent)
-                    context.MakeCurrent();
-
-                _graphicsDevice.UnloadContext();
-            }
+            using var gl = GL;
+            if (EmptyVertexArray != 0)
+                gl.DeleteVertexArray(EmptyVertexArray);
         }
         finally
         {
-            _glContext = null;
-            _sdl = null;
-            // The native window owns its GL context and releases it on disposal.
-            NativeWindow.Dispose();
+            SDL.GLDestroyContext(_context);
         }
     }
-
-    private static IWindow CreateNativeWindow(WindowSurfaceOptions options)
-    {
-        WindowOptions windowOptions = options.NativeWindowOptions;
-        windowOptions.API = DefaultGLGraphicsAPI;
-        windowOptions.PreferredDepthBufferBits = 0;
-        windowOptions.PreferredStencilBufferBits = 0;
-        windowOptions.VSync = options.VSync;
-        windowOptions.ShouldSwapAutomatically = false;
-
-        return Silk.NET.Windowing.Window.Create(windowOptions);
-    }
-
-    private void OnNativeWindowLoaded()
-    {
-        _glContext = NativeWindow.GLContext ?? throw new InvalidOperationException("The window has no OpenGL context.");
-        if (!_glContext.IsCurrent)
-            _glContext.MakeCurrent();
-
-        _graphicsDevice.LoadContext(_glContext);
-        _sdl = SdlWindowing.GetExistingApi(NativeWindow);
-
-        // Clear stale SDL errors from window creation before querying the framebuffer.
-        string? staleError = _sdl?.GetErrorS();
-        if (!string.IsNullOrEmpty(staleError))
-            _logger.LogDebug("Discarding stale SDL error after window creation: {Error}", staleError);
-
-        _sdl?.ClearError();
-        FrameSize = NativeWindow.FramebufferSize.As<uint>();
-        _appliedSwapInterval = null;
-    }
-
-    private void OnFrameBufferResized(Vector2D<int> size) => FrameSize = size.As<uint>();
 }

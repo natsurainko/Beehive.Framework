@@ -1,7 +1,6 @@
 using Beehive.Framework.OpenGL.Graphics;
 using Beehive.Framework.OpenGL.Windowing;
 using Beehive.Framework.Rendering;
-using Beehive.Framework.Runtime;
 using Beehive.Framework.Windowing;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -11,20 +10,23 @@ namespace Beehive.Framework.OpenGL.Rendering;
 // ReSharper disable FieldCanBeMadeReadOnly.Global
 // ReSharper disable MemberCanBePrivate.Global
 
-public partial class GLRenderPipeline(
-    IWindowSurface windowSurface,
-    GLGraphicsDevice graphicsDevice) : IRenderPipeline
+public partial class GLRenderPipeline(IWindowSurface windowSurface) : IRenderPipeline
 {
-    protected readonly GLGraphicsDevice _graphicsDevice = graphicsDevice;
     protected readonly GLWindowSurface _windowSurface = (GLWindowSurface)windowSurface;
-
-    protected GL _gl = graphicsDevice.GetGL();
+    protected readonly GL _gl = ((GLWindowSurface)windowSurface).GL;
     protected Vector2D<uint> _frameSize;
 
+    private bool _initialized;
     private bool _disposed;
 
     public void Initialize()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_initialized)
+            throw new InvalidOperationException("The render pipeline is already initialized.");
+
+        _initialized = true;
         _frameSize = _windowSurface.FrameSize;
         _gl.Viewport(0, 0, _frameSize.X, _frameSize.Y);
 
@@ -33,8 +35,6 @@ public partial class GLRenderPipeline(
         InitializeResources();
         InitializePasses(resourceFactory);
     }
-
-    public void Update(in GameUpdateTime gameUpdateTime) => UpdatePasses(in gameUpdateTime);
 
     public void Execute()
     {
@@ -47,6 +47,9 @@ public partial class GLRenderPipeline(
         _frameSize = new Vector2D<uint>(width, height);
         _gl.Viewport(0, 0, width, height);
 
+        width = Math.Max(width, 1);
+        height = Math.Max(height, 1);
+
         ResizeResources(width, height);
         ResizePasses(width, height);
     }
@@ -56,8 +59,16 @@ public partial class GLRenderPipeline(
         if (_disposed) return;
         _disposed = true;
 
-        DisposePasses();
-        DisposeResources();
+        if (!_initialized) return;
+
+        try
+        {
+            DisposePasses();
+        }
+        finally
+        {
+            DisposeResources();
+        }
     }
 
     protected virtual void InitializeResources() { }
@@ -69,8 +80,6 @@ public partial class GLRenderPipeline(
     protected virtual void DisposeResources() { }
 
     protected virtual void InitializePasses(GLGraphicsResourceFactory resourceFactory) { }
-
-    protected virtual void UpdatePasses(in GameUpdateTime gameUpdateTime) { }
 
     protected virtual void ExecutePasses() { }
 

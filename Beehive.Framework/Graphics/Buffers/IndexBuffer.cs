@@ -1,6 +1,4 @@
-﻿using Beehive.Framework.Graphics;
-
-namespace Beehive.Framework.Rendering.Buffers;
+﻿namespace Beehive.Framework.Graphics.Buffers;
 
 public abstract class IndexBuffer<TIndex> : IDisposable where TIndex : unmanaged
 {

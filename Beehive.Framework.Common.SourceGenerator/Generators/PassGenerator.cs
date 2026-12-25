@@ -26,7 +26,6 @@ public class PassGenerator : IIncrementalGenerator
 
             runningContext.Run(() =>
             {
-
                 var classSymbol = runningContext.GetSymbol(passModel!.Class);
 
                 runningContext.SourceProductionContext.AddSource(

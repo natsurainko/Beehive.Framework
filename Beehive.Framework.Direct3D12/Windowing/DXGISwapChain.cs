@@ -4,7 +4,6 @@ using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
 using Silk.NET.Maths;
-using Silk.NET.Windowing;
 using static Beehive.Framework.Direct3D12.Constants;
 
 namespace Beehive.Framework.Direct3D12.Windowing;
@@ -47,21 +46,16 @@ public sealed unsafe class DXGISwapChain : IDisposable
         }
     }
 
-    public DXGISwapChain(D3D12CommandQueue commandQueue, IDXGIFactory7* dxgiFactory, IWindow window, in SwapChainDesc1 swapChainDesc)
+    public DXGISwapChain(D3D12CommandQueue commandQueue, IDXGIFactory7* dxgiFactory, nint windowHandle, in SwapChainDesc1 swapChainDesc)
     {
         _commandQueue = commandQueue;
         _swapChainDesc = swapChainDesc;
         _swapChainDesc.Flags |= (uint)SwapChainFlag.FrameLatencyWaitableObject;
-        _swapChainDesc.Width = (uint)window.Size.X;
-        _swapChainDesc.Height = (uint)window.Size.Y;
-        VSync = window.VSync;
-        
+
         if (commandQueue.GetCommandQueueDesc().Type != CommandListType.Direct)
             throw new ArgumentException("Presentation requires a Direct command queue.", nameof(commandQueue));
-
-        IntPtr windowHandle = window.Native?.Win32?.Hwnd ?? throw new InvalidOperationException();
-        if (windowHandle == IntPtr.Zero) 
-            throw new ArgumentException("An initialized window handle is required.", nameof(windowHandle));
+        if (windowHandle == 0)
+            throw new ArgumentException("An initialized Win32 HWND is required.", nameof(windowHandle));
         
         using ComPtr<IDXGISwapChain1> baseSwapChain = default;
         fixed (SwapChainDesc1* descPtr = &_swapChainDesc)
@@ -77,25 +71,33 @@ public sealed unsafe class DXGISwapChain : IDisposable
             ));
         }
         
-        SilkMarshal.ThrowHResult(baseSwapChain.QueryInterface(out _swapChain));
-        SilkMarshal.ThrowHResult(dxgiFactory->MakeWindowAssociation(windowHandle, DXGI_MWA_NO_ALT_ENTER));
-
         _frameCount = _swapChainDesc.BufferCount;
-        _frameIndex = _swapChain.GetCurrentBackBufferIndex();
         _buffers = new DXGISwapChainBuffer[_frameCount];
         _fenceValues = new ulong[_frameCount];
-
-        for (uint i = 0; i < _frameCount; i++)
+        
+        SilkMarshal.ThrowHResult(baseSwapChain.QueryInterface(out _swapChain));
+        
+        try
         {
-            _swapChain.GetBuffer(i, out ComPtr<ID3D12Resource> resource);
-            _buffers[i] = new DXGISwapChainBuffer(this, i, resource);
+            SilkMarshal.ThrowHResult(dxgiFactory->MakeWindowAssociation(windowHandle, DXGI_MWA_NO_ALT_ENTER));
+            
+            for (uint i = 0; i < _frameCount; i++)
+            {
+                SilkMarshal.ThrowHResult(_swapChain.GetBuffer(i, out ComPtr<ID3D12Resource> resource));
+                _buffers[i] = new DXGISwapChainBuffer(this, i, resource);
+            }
+            _frameIndex = _swapChain.GetCurrentBackBufferIndex();
+
+            SilkMarshal.ThrowHResult(_swapChain.SetMaximumFrameLatency(_frameCount - 1));
+            _frameLatencyEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
+            _frameLatencyEvent.SafeWaitHandle.Dispose();
+            _frameLatencyEvent.SafeWaitHandle = new SafeWaitHandle((nint)_swapChain.GetFrameLatencyWaitableObject(), true);
         }
-        
-        _swapChain.SetMaximumFrameLatency(_frameCount - 1);
-        
-        _frameLatencyEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
-        _frameLatencyEvent.SafeWaitHandle.Dispose();
-        _frameLatencyEvent.SafeWaitHandle = new SafeWaitHandle((IntPtr)_swapChain.GetFrameLatencyWaitableObject(), true);
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
     
     public void WaitForFrameLatency() => _frameLatencyEvent.WaitOne();
@@ -126,12 +128,13 @@ public sealed unsafe class DXGISwapChain : IDisposable
             _swapChainDesc.Width, 
             _swapChainDesc.Height, 
             _swapChainDesc.Format, 
-            _swapChainDesc.Flags)
-        );
+            _swapChainDesc.Flags
+        ));
         
-        _frameIndex = _swapChain.GetCurrentBackBufferIndex();
         foreach (var buffer in _buffers)
             buffer.RefreshBufferResource();
+        
+        _frameIndex = _swapChain.GetCurrentBackBufferIndex();
     }
     
     public uint GetFrameCount() => _frameCount;
@@ -144,13 +147,21 @@ public sealed unsafe class DXGISwapChain : IDisposable
 
     public void Dispose()
     {
-        foreach (var buffer in _buffers) 
-            buffer.Dispose();
-        
-        Array.Clear(_buffers);
-        Array.Clear(_fenceValues);
-        
-        _swapChain.Dispose();
-        _swapChain = default;
+        if (_swapChain.Handle == null) return;
+
+        try
+        {
+            _commandQueue.Flush();
+        }
+        finally
+        {
+            _frameLatencyEvent.Dispose();
+            
+            foreach (var buffer in _buffers)
+                buffer.Dispose();
+            
+            _swapChain.Dispose();
+            _swapChain = default;
+        }
     }
 }

@@ -39,9 +39,6 @@ public static partial class PipelineEmitter
         yield return InitializePassesMethod(context);
         yield return EmptyLineNode();
 
-        yield return UpdatePassesMethod(context);
-        yield return EmptyLineNode();
-
         yield return ExecutePassesMethod(context);
         yield return EmptyLineNode();
 
@@ -79,9 +76,11 @@ public static partial class PipelineEmitter
             {
                 case ConstantBufferResourceModel:
                     yield return LineNode($"{resourceModel.Id.ToFieldName()} = new((ID3D12Device*)_device, frameCount);");
+                    yield return LineNode($"_userPipeline.{resourceModel.Id} = {resourceModel.Id.ToFieldName()};");
                     break;
                 case StructuredBufferResourceModel structuredBufferModel:
                     yield return LineNode($"{resourceModel.Id.ToFieldName()} = new((ID3D12Device*)_device, {structuredBufferModel.Count});");
+                    yield return LineNode($"_userPipeline.{resourceModel.Id} = {resourceModel.Id.ToFieldName()};");
                     break;
                 case RWStructuredBufferResourceModel rwStructuredBufferModel:
                     yield return LineNode($"{resourceModel.Id.ToFieldName()} = new((ID3D12Device*)_device, {rwStructuredBufferModel.Count});");
@@ -132,7 +131,9 @@ public static partial class PipelineEmitter
     private static BlockGenerationNode UploadResourcesMethod(PipelineEmitterContext context)
     {
         var method = MethodNode("void UploadResources(ref readonly FrameContext frameContext)", "protected", "override");
-
+        method.AddLine("_userPipeline.OnBeforeUpload();");
+        method.AddNode(SpanLineNode());
+        
         foreach (var resourceModel in context.Model.Resources.Items)
         {
             if (resourceModel is ConstantBufferResourceModel)
@@ -172,7 +173,7 @@ public static partial class PipelineEmitter
         foreach (var resourceModel in context.Model.Resources.Items)
         {
             if (resourceModel is BackBufferResourceModel) continue;
-            method.AddLine($"{resourceModel.Id.ToFieldName()}.Dispose();");
+            method.AddLine($"{resourceModel.Id.ToFieldName()}?.Dispose();");
         }
 
         return method;
@@ -208,26 +209,13 @@ public static partial class PipelineEmitter
         return method;
     }
 
-    // 7. override void UpdatePasses(in GameUpdateTime gameUpdateTime)
-    private static BlockGenerationNode UpdatePassesMethod(PipelineEmitterContext context)
-    {
-        var method = MethodNode("void UpdatePasses(in GameUpdateTime gameUpdateTime)", "protected", "override");
-
-        foreach (var node in context.UpdatableNodes)
-        {
-            method.AddLine(context.CanCallUpdateDirectly(node.Id)
-                ? $"{node.Id.ToFieldName()}.Update(in gameUpdateTime);"
-                : $"((IGameUpdate){node.Id.ToFieldName()}).Update(in gameUpdateTime);");
-        }
-
-        return method;
-    }
-
     // 8. override void ExecutePasses(ref readonly FrameContext frameContext)
     private static BlockGenerationNode ExecutePassesMethod(PipelineEmitterContext context)
     {
         var method = MethodNode("void ExecutePasses(ref readonly FrameContext frameContext)", "protected", "override");
-
+        method.AddLine("_userPipeline.OnBeforeExecute();");
+        method.AddNode(SpanLineNode());
+        
         int barrierOffset = 0;
         for (int i = 0; i < context.SortedNodes.Length; i++)
         {

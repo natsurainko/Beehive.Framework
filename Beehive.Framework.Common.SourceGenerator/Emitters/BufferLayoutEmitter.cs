@@ -25,7 +25,7 @@ public static class BufferLayoutEmitter
                 "System.Numerics",
                 "System.Runtime.CompilerServices",
                 "System.Runtime.InteropServices",
-                "Beehive.Framework.Rendering.Buffers"
+                "Beehive.Framework.Graphics.Buffers"
             );
     }
 

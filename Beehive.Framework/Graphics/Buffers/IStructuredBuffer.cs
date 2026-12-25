@@ -1,4 +1,4 @@
-namespace Beehive.Framework.Rendering.Buffers;
+namespace Beehive.Framework.Graphics.Buffers;
 
 public interface IStructuredBuffer<out T> where T : class
 {
